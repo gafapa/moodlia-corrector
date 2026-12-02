@@ -14,27 +14,6 @@
         <p>Connect an AI provider directly. No separate AI Runtime extension is required.</p>
       </header>
 
-      <section class="language-settings">
-        <label for="interface-language">Interface language</label>
-        <select id="interface-language">
-          <option value="">Browser language</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt_BR">Português</option><option value="it">Italiano</option><option value="gl">Galego</option><option value="ca">Català</option>
-        </select>
-        <small>Reload Moodle pages to apply a language change.</small>
-      </section>
-      <section class="language-settings">
-        <label for="document-page-images">Page images of Office documents (DOCX, ODT, XLSX, ODS, PPTX, ODP)</label>
-        <select id="document-page-images">
-          <option value="visual">Only pages with images, tables, formulas or drawings</option><option value="all">Every page</option>
-        </select>
-        <small>Pages with only text are sent as text, which is faster and uses fewer tokens. Choose every page when layout or formatting is part of the assessment. PDF pages are always sent as images.</small>
-      </section>
-      <section class="language-settings">
-        <label for="pseudonymize-student">Student name</label>
-        <select id="pseudonymize-student">
-          <option value="on">Replace it with [Student] before sending</option><option value="off">Send documents as they are</option>
-        </select>
-        <small>The name Moodle shows for the student is replaced in the text and covered on page images before anything reaches the AI. Names inside photos and scanned images are not detected.</small>
-      </section>
       <form id="ai-settings">
         <label>
           Provider
@@ -57,13 +36,20 @@
         <label>API path<input id="endpointPath" autocomplete="off" spellcheck="false" placeholder="/v1" /></label>
         <small id="connection-security" hidden>HTTP is unencrypted. Use HTTPS outside a trusted network. Chrome may request access to the server you choose.</small>
 
-        <label>
-          Full API URL
-          <input id="baseUrl" name="baseUrl" type="url" required autocomplete="url" />
-        </label>
+        <div class="endpoint-summary">
+          <p><span class="endpoint-summary-label">Full API URL</span> <code id="endpoint-summary" data-no-i18n></code></p>
+          <details id="full-url-editor">
+            <summary>Edit full URL</summary>
+            <label>
+              Full API URL
+              <input id="baseUrl" name="baseUrl" type="url" required autocomplete="url" aria-describedby="full-url-help" />
+            </label>
+            <small id="full-url-help">Use this for addresses the fields above cannot express. The fields update when the URL is valid.</small>
+          </details>
+        </div>
 
         <section class="model-browser" aria-labelledby="models-heading">
-          <div class="model-toolbar"><h2 id="models-heading">Available models</h2><button id="load-models" type="button">Refresh models</button></div>
+          <div class="model-toolbar"><h2 id="models-heading">Available models</h2><button id="load-models" class="secondary" type="button">Refresh models</button></div>
           <label for="modelSearch">Search models</label>
           <input id="modelSearch" type="search" placeholder="Search by name, parameters or quantization" autocomplete="off" aria-controls="available-models" />
           <select id="available-models" size="5" aria-label="Available models" aria-describedby="model-count"></select>
@@ -75,19 +61,55 @@
           <small>You can also enter a model ID manually. Model capabilities depend on the server.</small>
         </label>
 
-        <label id="api-key-field">
-          API key
-          <input id="apiKey" name="apiKey" type="password" autocomplete="off" placeholder="Optional for local servers" />
-          <small>Optional for local servers; required for remote APIs. The key is kept only for the current Chrome session and is never sent to Moodle.</small>
+        <label id="ollama-thinking-field" hidden>
+          Ollama reasoning
+          <select id="ollama-thinking" aria-describedby="ollama-thinking-help">
+            <option value="off">Faster response</option>
+            <option value="auto">Model default</option>
+          </select>
+          <small id="ollama-thinking-help">Faster response disables optional reasoning. The model default may take longer and can change the assessment.</small>
         </label>
-
-        <button id="remove-api-key" type="button">Remove saved API key</button>
+        <div class="api-key-group">
+          <label id="api-key-field">
+            API key
+            <input id="apiKey" name="apiKey" type="password" autocomplete="off" placeholder="Optional for local servers" />
+            <small>Optional for local servers; required for remote APIs. The key is kept only for the current Chrome session and is never sent to Moodle.</small>
+          </label>
+          <button id="remove-api-key" class="destructive" type="button">Remove saved API key</button>
+        </div>
 
         <p id="status" role="status" aria-live="polite"></p>
-        <button type="submit">Save connection</button>
-        <button id="test-connection" type="button">Test connection</button>
-        <button id="cancel-test" type="button" hidden>Cancel test</button>
+        <div class="form-actions">
+          <button type="submit">Save connection</button>
+          <button id="test-connection" class="secondary" type="button">Test connection</button>
+          <button id="cancel-test" class="secondary" type="button" hidden>Cancel test</button>
+        </div>
       </form>
+
+      <section class="preferences" aria-labelledby="preferences-heading">
+        <h2 id="preferences-heading">Preferences</h2>
+        <div class="language-settings">
+          <label for="interface-language">Interface language</label>
+          <select id="interface-language">
+            <option value="">Browser language</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt_BR">Português</option><option value="it">Italiano</option><option value="gl">Galego</option><option value="ca">Català</option>
+          </select>
+          <small>Reload Moodle pages to apply a language change.</small>
+        </div>
+        <div class="language-settings">
+          <label for="document-page-images">Page images of Office documents (DOCX, ODT, XLSX, ODS, PPTX, ODP)</label>
+          <select id="document-page-images">
+            <option value="visual">Only pages with images, tables, formulas or drawings</option><option value="all">Every page</option>
+          </select>
+          <small>Pages with only text are sent as text, which is faster and uses fewer tokens. Choose every page when layout or formatting is part of the assessment. PDF pages are always sent as images.</small>
+        </div>
+        <div class="language-settings">
+          <label for="pseudonymize-student">Student name</label>
+          <select id="pseudonymize-student">
+            <option value="on">Replace it with [Student] before sending</option><option value="off">Send documents as they are</option>
+          </select>
+          <small>The name Moodle shows for the student is replaced in the text and covered on page images before anything reaches the AI. Names inside photos and scanned images are not detected.</small>
+        </div>
+      </section>
 
       <aside>
         <h2>Before correcting</h2>

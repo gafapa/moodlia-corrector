@@ -23,6 +23,13 @@
     return String(text).replace(/\$(\d+)/g, (match, number) => Number(number) <= values.length ? String(values[Number(number) - 1]) : match);
   };
   const message = (parts, ...values) => t(parts.reduce((text, part, index) => text + part + (index < values.length ? `$${index + 1}` : ''), ''), values);
+  // A count with its noun in the current language: one source for the singular, one for the
+  // other forms (each with $1), chosen by the language's own plural rules.
+  const plural = (count, one, other) => {
+    let category = 'other';
+    try { category = new Intl.PluralRules(locale.replace('_', '-')).select(Number(count)); } catch { /* Keep the general form. */ }
+    return t(category === 'one' ? one : other, [count]);
+  };
   // Call only on freshly created extension UI, before any Moodle or teacher content is inserted.
   const localize = root => {
     const document = root.ownerDocument || root;
@@ -42,5 +49,5 @@
     const languageRoot = root.nodeType === 9 ? root.documentElement : root;
     languageRoot.lang = locale.replace('_', '-');
   };
-  globalThis.MoodliaCorrectorI18n = { init, t, message, localize, normalizeLocale, get locale() { return locale; }, get preference() { return preference; }, locales: data.locales };
+  globalThis.MoodliaCorrectorI18n = { init, t, message, plural, localize, normalizeLocale, get locale() { return locale; }, get preference() { return preference; }, locales: data.locales };
 })();

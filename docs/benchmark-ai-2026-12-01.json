@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-01T23:00:06.583Z",
+  "model": "qwen3:1.7b",
+  "fictionalDataOnly": true,
+  "results": [
+    {
+      "run": 1,
+      "score": 8,
+      "expectedScore": 10,
+      "loadedContext": 12288,
+      "requests": [
+        {
+          "provider": "ollama",
+          "model": "qwen3:1.7b",
+          "stage": "correction",
+          "elapsedMs": 995,
+          "promptTokens": 2918,
+          "outputTokens": 97,
+          "timeToFirstContentMs": 64,
+          "thinkingCharacters": 0,
+          "modelLoadMs": 25,
+          "promptEvaluationMs": 13,
+          "generationMs": 932,
+          "tokensPerSecond": 104.1,
+          "stopReason": "stop",
+          "images": 0
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "score": 8,
+      "expectedScore": 10,
+      "loadedContext": 12288,
+      "requests": [
+        {
+          "provider": "ollama",
+          "model": "qwen3:1.7b",
+          "stage": "correction",
+          "elapsedMs": 1234,
+          "promptTokens": 2918,
+          "outputTokens": 117,
+          "timeToFirstContentMs": 49,
+          "thinkingCharacters": 0,
+          "modelLoadMs": 15,
+          "promptEvaluationMs": 11,
+          "generationMs": 1184,
+          "tokensPerSecond": 98.8,
+          "stopReason": "stop",
+          "images": 0
+        },
+        {
+          "provider": "ollama",
+          "model": "qwen3:1.7b",
+          "stage": "correction",
+          "elapsedMs": 995,
+          "promptTokens": 2918,
+          "outputTokens": 97,
+          "timeToFirstContentMs": 64,
+          "thinkingCharacters": 0,
+          "modelLoadMs": 25,
+          "promptEvaluationMs": 13,
+          "generationMs": 932,
+          "tokensPerSecond": 104.1,
+          "stopReason": "stop",
+          "images": 0
+        }
+      ]
+    }
+  ]
+}

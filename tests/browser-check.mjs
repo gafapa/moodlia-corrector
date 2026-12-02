@@ -9,10 +9,17 @@ import { chromium } from 'playwright';
 import { zipSync, strToU8 } from 'fflate';
 
 const extensionPath = path.resolve('extension');
+// The full API URL is edited inside a disclosure under the endpoint fields.
+const fillFullUrl = async (scope, value) => {
+  await scope.locator('#full-url-editor').evaluate(details => { details.open = true; });
+  await scope.locator('#baseUrl').fill(value);
+};
 let lastChat;
 let largestChatImageBytes = 0;
 let hang = false;
 let chatDelayMs = 0;
+// When set, Ollama chats are streamed in small parts, as a real model writes them.
+let streamChat = false;
 let onChat;
 // A canned final correction for the next Ollama chats (guide and scale checks).
 let chatContent = null;
@@ -47,6 +54,16 @@ const server = http.createServer(async (request, response) => {
     if (chatDelayMs) await new Promise((resolve) => setTimeout(resolve, chatDelayMs));
     const content = lastChat.messages[0]?.content.includes('Connection test') ? '{"status":"ok"}'
       : chatContent ?? JSON.stringify({ finalComment: 'Fictional work reviewed.', score: 8, rubricSelections: [] });
+    if (streamChat) {
+      response.setHeader('Content-Type', 'application/x-ndjson');
+      const parts = content.match(/.{1,4}/gs);
+      for (const part of parts) {
+        response.write(`${JSON.stringify({ message: { content: part }, done: false })}\n`);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      response.end(`${JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: 900, eval_count: parts.length, eval_duration: parts.length * 15e7 })}\n`);
+      return;
+    }
     response.end(JSON.stringify({ message: { content } }));
   } else { response.statusCode = 404; response.end('{}'); }
 });
@@ -73,9 +90,9 @@ try {
   await page.locator('#provider').selectOption('lm-studio');
   assert.equal(await page.locator('#baseUrl').inputValue(), 'http://127.0.0.1:1234/v1');
   assert.equal(await page.locator('#apiKey').evaluate(element => element.required), false);
-  await page.locator('#baseUrl').fill(`${baseUrl}/v1`);
+  await fillFullUrl(page, `${baseUrl}/v1`);
   await page.locator('#load-models').click();
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('model(s) found'));
+  await page.waitForFunction(() => /\d+ models? found/.test(document.querySelector('#status').textContent));
   assert.equal(await page.locator('#model').inputValue(), 'fictional-vision');
   assert.equal(await page.locator('#available-models option').count(), 1);
   await page.locator('#test-connection').click();
@@ -100,14 +117,14 @@ try {
   console.log('PASS: LM Studio sends image evidence using compatible content parts and supports optional authentication.');
   await page.locator('#provider').selectOption('local-compatible');
   assert.equal(await page.locator('#baseUrl').inputValue(), 'http://127.0.0.1:8080/v1');
-  await page.locator('#baseUrl').fill(`${baseUrl}/v1`);
+  await fillFullUrl(page, `${baseUrl}/v1`);
   compatibleModels = [];
   await page.locator('#load-models').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('returned no models'));
   assert.equal(compatibleAuthorization, '');
   compatibleModels = [{ id: 'fictional-vision' }];
   await page.locator('#load-models').click();
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('model(s) found'));
+  await page.waitForFunction(() => /\d+ models? found/.test(document.querySelector('#status').textContent));
   await page.locator('#test-connection').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Generation verified: local-compatible'));
   console.log('PASS: another local compatible server reports empty models, discovers available models, and generates without inheriting the LM Studio key.');
@@ -128,9 +145,9 @@ try {
   console.log('PASS: every named provider exposes synchronized IP, IPv6, protocol, port, and API path fields.');
   for (const id of ['llama-cpp', 'localai', 'vllm']) {
     await page.locator('#provider').selectOption(id);
-    await page.locator('#baseUrl').fill(`${baseUrl}/v1`);
+    await fillFullUrl(page, `${baseUrl}/v1`);
     await page.locator('#load-models').click();
-    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('model(s) found'));
+    await page.waitForFunction(() => /\d+ models? found/.test(document.querySelector('#status').textContent));
     await page.locator('#test-connection').click();
     await page.waitForFunction((provider) => document.querySelector('#status').textContent.includes(`Generation verified: ${provider}`), id);
     assert.equal((await send({ type: 'mca.getAiRuntimeStatus' })).status.appConfig.provider, id);
@@ -138,14 +155,14 @@ try {
   console.log('PASS: llama.cpp, LocalAI, and vLLM each discover models and generate using their own named configuration.');
   const savedBeforeDeniedAccess = await page.evaluate(async () => (await chrome.storage.local.get('mca.aiConfig'))['mca.aiConfig']);
   await page.locator('#provider').selectOption('localai');
-  await page.locator('#baseUrl').fill('http://192.168.1.20:9000/v1');
+  await fillFullUrl(page, 'http://192.168.1.20:9000/v1');
   await page.evaluate(() => { window.requestedServerHosts = []; chrome.permissions.request = async (value) => { window.requestedServerHosts.push(...value.origins); return false; }; });
   await page.locator('#load-models').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Server access was not granted'));
   assert.deepEqual(await page.evaluate(() => window.requestedServerHosts), ['http://192.168.1.20/*']);
   assert.deepEqual(await page.evaluate(async () => (await chrome.storage.local.get('mca.aiConfig'))['mca.aiConfig']), savedBeforeDeniedAccess);
   console.log('PASS: LAN HTTP asks for the selected host only and denied access preserves the saved configuration.');
-  await page.locator('#baseUrl').fill(`${baseUrl}/v1`);
+  await fillFullUrl(page, `${baseUrl}/v1`);
   await page.locator('#model').fill('fictional-vision');
   await page.getByRole('button', { name: 'Save connection', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Connection saved'));
@@ -157,7 +174,7 @@ try {
   assert.equal(await page.locator('#baseUrl').inputValue(), `${baseUrl}/v1`);
   await page.locator('#endpointPort').fill('65536');
   assert.equal(await page.locator('#endpointPort').evaluate(element => element.checkValidity()), false);
-  await page.locator('#baseUrl').fill(`${baseUrl}/v1`);
+  await fillFullUrl(page, `${baseUrl}/v1`);
   console.log('PASS: provider-specific addresses and models survive reopening, and ports above 65535 are invalid.');
   compatibleModels = [
     { id: 'zebra-model', display_name: 'Zebra Vision', size: 4 * 1024 ** 3, details: { parameter_size: '8B', quantization_level: 'Q8' } },
@@ -165,7 +182,7 @@ try {
     { id: 'fictional-vision', display_name: 'Duplicate model' },
   ];
   await page.locator('#load-models').click();
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('2 model(s) found'));
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('2 models found'));
   assert.match(await page.locator('#available-models option').first().textContent(), /Alpha Vision.*4B.*Q4_K_M/);
   assert.match(await page.locator('#available-models option').last().textContent(), /Zebra Vision.*8B.*Q8.*4.0 GiB/);
   await page.locator('#modelSearch').fill('q8');
@@ -319,7 +336,8 @@ try {
   } });
   onChat = undefined;
   assert.equal(multipage.ok, true, multipage.error);
-  assert.equal(pageRequests.length, 4);
+  // Nine pages make two blocks of up to eight images, then one grading request.
+  assert.equal(pageRequests.length, 3);
   for (const request of pageRequests) {
     const receipt = JSON.parse(request.messages[0].content.split('\n').find(line => line.startsWith('{"attachmentEvidence":'))).attachmentEvidence;
     assert.equal(receipt.length, 1);
@@ -336,7 +354,7 @@ try {
   const reviewedPages = [];
   for (const request of pageRequests.slice(0, -1)) {
     const evidence = JSON.parse(request.messages[1].content.split('Attached evidence JSON:\n')[1]);
-    assert.ok(request.messages[1].images.length <= 4);
+    assert.ok(request.messages[1].images.length <= 8);
     for (const file of evidence.attachments) {
       assert.equal(file.imagePages.length, 1);
       const pageNumber = file.imagePages[0];
@@ -430,7 +448,8 @@ try {
          <table><tr><th>Column A</th><th>Column B</th></tr><tr><td>Value A</td><td>Value B</td></tr></table>
          <a href="${templatePath}">Download the editable worksheet</a><a href="${templatePath}?forcedownload=1">Download again</a>
          <a href="/school/moodle/pluginfile.php/100/mod_assign/intro/reference.zip">reference.zip</a>
-         <a href="http://[broken">Invalid link</a><a href="https://example.test/help">Help website</a></div>`;
+         <a href="http://[broken">Invalid link</a><a href="https://example.test/help">Help website</a>
+         <a href="https://other-moodle.test/mod/book/view.php?id=345">Reference book</a><a href="/school/moodle/mod/page/view.php?id=9">Course page</a></div>`;
     await route.fulfill({ contentType: 'text/html; charset=utf-8', headers: url.searchParams.get('action') === 'grader' ? { 'Content-Security-Policy': "frame-src 'self'; object-src 'none'" } : {}, body: `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body class="course-7"><div id="page"><section class="embedded-main">${body}</section></div><style>#page { position: inherit; } .embedded-main::before { content: ''; display: block; height: 1px; }</style></body></html>` });
   });
   await context.route(`${fixtureOrigin}/redirect-evidence.txt`, (route) => route.fulfill({ status: 302, headers: { location: 'https://storage-corrector.test/signed.txt?signature=fictional' } }));
@@ -534,6 +553,8 @@ try {
   assert.match(detected.submissionText, /Online evidence end\./);
   assert.doesNotMatch(detected.submissionText, /SUMMARY_WORD_COUNT/);
   assert.equal(detected.assignmentFiles.length, 2);
+  // Links to web pages are not teacher material; they are listed as links that are not sent.
+  assert.deepEqual(detected.statementLinks.map(link => link.label), ['Help website', 'Reference book', 'Course page']);
   assert.equal(detected.assignmentFiles[0].name, 'template worksheet.odt');
   assert.match(detected.assignmentFiles[0].typeDescription, /ODT/);
   assert.equal(detected.assignmentFiles[0].contentRead, false);
@@ -551,6 +572,7 @@ try {
   assert.equal(await filesToInclude.locator('[data-file-role] p').count(), 0);
   // The archive is listed: its readable file is checked, the unsupported one cannot be sent.
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-archive-entry="rubric.txt"]'));
+  assert.equal(await filesToInclude.locator('[data-ignored-links] > summary').textContent(), '3 enlaces del enunciado no se envían a la IA');
   const archiveRow = filesToInclude.locator('[data-file-role="assignment-reference"]').filter({ hasText: 'reference.zip' });
   assert.deepEqual(await archiveRow.locator('[data-archive-entry]').evaluateAll(items => items.map(item => [item.dataset.archiveEntry, item.querySelector('input').checked, item.querySelector('input').disabled])),
     [['rubric.txt', true, false], ['old.doc', false, true]]);
@@ -574,7 +596,7 @@ try {
   });
   // A skipped reference file opens the evidence card and its group; the criteria stay open, the result closed.
   assert.deepEqual({ ...layout, summary: undefined }, { evidence: true, criteria: true, result: false, teacher: true, submission: false, summary: undefined, modeInResult: true, addFilesInTeacherGroup: true });
-  assert.match(layout.summary, /3 incluido\(s\) · 1 omitido\(s\)/);
+  assert.match(layout.summary, /3 incluidos · 1 omitido/);
   console.log('PASS: file previews group teacher material and the submission; a skipped file opens the evidence card and its group, and the grading mode sits on the result card.');
   console.log('PASS: supervision detects the task title and describes reference files separately from submissions without downloading them.');
   const referenceResult = await send({ type: 'mca.correctAssignment', requestId: 'reference-separation', assignmentData: detected });
@@ -599,12 +621,12 @@ try {
   assert.equal(lastChat.messages[1].images.length, 1);
   templateDownloads = 1;
   console.log('PASS: correction reads assignment ODT references and student files locally, preserving separate roles and omitting identifying filenames and URLs.');
-  const inlineImagePath = '/school/moodle/pluginfile.php/201/assignsubmission_onlinetext/intro/diagram.png';
+  const inlineImagePath = '/school/moodle/pluginfile.php/201/assignsubmission_onlinetext/submission_onlinetext/52/diagram.png';
   await context.route(`${fixtureOrigin}${inlineImagePath}`, route => route.fulfill({ contentType: 'image/png', body: Buffer.from(attachments[2].base64Data, 'base64') }));
   const inlinePage = await context.newPage();
   await inlinePage.goto(`${fixtureOrigin}${fixturePath}&action=grader&userid=99`);
   await inlinePage.locator('.assignsubmission_onlinetext').evaluate((element, imagePath) => {
-    element.innerHTML = `<p>First paragraph.</p><pre>if ready:\n    print("evidence")</pre><p>Last paragraph.</p><span hidden>HIDDEN_STUDENT_VALUE</span><img src="${imagePath}" width="20" height="20"><img src="data:image/png;base64,AA==" width="20" height="20">`;
+    element.innerHTML = `<div class="full_assignsubmission_onlinetext_52"><p>First paragraph.</p><pre>if ready:\n    print("evidence")</pre><p>Last paragraph.</p><span hidden>HIDDEN_STUDENT_VALUE</span><img src="${imagePath}" width="20" height="20"><img src="data:image/png;base64,AA==" width="20" height="20"></div>`;
     const links = document.querySelectorAll('.assignsubmission_file a');
     links[0].textContent = 'Download';
     links[1].href += '?forcedownload=1#duplicate';
@@ -677,6 +699,10 @@ try {
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
   await popup.waitForFunction(() => document.querySelector('#status').textContent.includes('Corrector abierto'));
   assert.deepEqual(await popup.locator('nav button').allTextContents(), ['Añadir sitio', 'Gestionar sitios']);
+  // The popup says whether the AI is ready and leads to its settings.
+  await popup.waitForFunction(() => document.querySelector('#ai-status').dataset.state !== 'checking');
+  assert.match(await popup.locator('#ai-status').textContent(), /IA/);
+  assert.equal(await popup.locator('#open-ai-settings').isVisible(), true);
   assert.equal(await popup.locator('textarea, input[type=file], #requestCorrection, #apiKey').count(), 0);
   assert.equal(await popup.locator('#add-view').isVisible(), false);
   assert.equal(await popup.locator('#manage-view').isVisible(), false);
@@ -737,23 +763,53 @@ try {
   await fixturePage.locator('.gradingform_guide').evaluate((element) => { element.remove(); });
   await extractFixture();
   console.log('PASS: localized maxima, unknown maxima, disabled grade fields, and grading-guide priority are detected correctly.');
-  for (const width of [1280, 960, 600]) {
-    await fixturePage.setViewportSize({ width, height: 800 });
-    await fixturePage.waitForFunction(() => {
-      const panel = document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.panel').getBoundingClientRect();
-      return [...document.querySelectorAll('body, [data-region="grading-navigation-panel"], [data-region="review-panel"], [data-region="grade"], [data-region="grade-actions-panel"]')]
-        .every(element => element.getBoundingClientRect().right <= panel.left + 1)
-        && document.querySelector('[data-region="review-panel"]').getBoundingClientRect().height >= 600
-        && document.querySelector('[data-region="grade"]').getBoundingClientRect().height >= 600
-        && document.querySelector('[data-region="grade-actions-panel"]').getBoundingClientRect().bottom <= innerHeight + 1
-        && document.querySelector('[data-region="grade-actions-panel"]').getBoundingClientRect().top >= innerHeight - 61;
-    });
-  }
+  // Wide screens: the panel sits beside Moodle, which narrows to make room.
+  const besideMoodle = () => {
+    const panel = document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.panel').getBoundingClientRect();
+    return [...document.querySelectorAll('body, [data-region="grading-navigation-panel"], [data-region="review-panel"], [data-region="grade"], [data-region="grade-actions-panel"]')]
+      .every(element => element.getBoundingClientRect().right <= panel.left + 1)
+      && document.querySelector('[data-region="review-panel"]').getBoundingClientRect().height >= 600
+      && document.querySelector('[data-region="grade"]').getBoundingClientRect().height >= 600
+      && document.querySelector('[data-region="grade-actions-panel"]').getBoundingClientRect().bottom <= innerHeight + 1
+      && document.querySelector('[data-region="grade-actions-panel"]').getBoundingClientRect().top >= innerHeight - 61;
+  };
+  const panelWidth = () => fixturePage.evaluate(() => Math.round(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.panel').getBoundingClientRect().width));
+  await fixturePage.setViewportSize({ width: 1440, height: 800 });
+  await fixturePage.waitForFunction(besideMoodle);
+  assert.equal(await panelWidth(), 420);
+  assert.equal(await fixturePage.evaluate(() => getComputedStyle(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.sheet-back')).display), 'none');
+  // Its edge changes the width with the keyboard too; Moodle follows, and the width is remembered.
+  await fixturePage.locator('#mca-side-panel-host [data-resize]').focus();
+  await fixturePage.keyboard.press('ArrowLeft');
+  await fixturePage.waitForFunction(() => Math.round(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.panel').getBoundingClientRect().width) === 436);
+  await fixturePage.waitForFunction(besideMoodle);
+  await page.waitForFunction(async () => (await chrome.storage.local.get('mca.panelWidth'))['mca.panelWidth'] === 436);
+  await fixturePage.keyboard.press('ArrowRight');
+  await fixturePage.waitForFunction(() => Math.round(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('.panel').getBoundingClientRect().width) === 420);
+  // Medium screens: the panel opens over Moodle, which keeps its whole width, above a backdrop.
+  await fixturePage.setViewportSize({ width: 960, height: 800 });
+  await fixturePage.waitForFunction(() => {
+    const root = document.querySelector('#mca-side-panel-host').shadowRoot;
+    return Math.round(root.querySelector('.panel').getBoundingClientRect().width) === 420
+      && document.body.getBoundingClientRect().width >= 959
+      && getComputedStyle(root.querySelector('.panel-scrim')).display === 'block'
+      && getComputedStyle(root.querySelector('[data-resize]')).display === 'none';
+  });
+  // Narrow screens: the panel fills the screen and "Ver Moodle" replaces the close icon.
+  await fixturePage.setViewportSize({ width: 600, height: 800 });
+  await fixturePage.waitForFunction(() => {
+    const root = document.querySelector('#mca-side-panel-host').shadowRoot;
+    return Math.round(root.querySelector('.panel').getBoundingClientRect().width) === 600
+      && getComputedStyle(root.querySelector('.sheet-back')).display !== 'none'
+      && getComputedStyle(root.querySelector('.close-button')).display === 'none'
+      && getComputedStyle(root.querySelector('.panel-scrim')).display === 'none';
+  });
+  console.log('PASS: the panel sits beside Moodle on wide screens (resizable), over Moodle on medium screens and full screen on narrow ones.');
   await fixturePage.setViewportSize({ width: 1280, height: 800 });
   await fixturePage.screenshot({ path: 'node_modules/review-panel-layout.png' });
   await filesToInclude.scrollIntoViewIfNeeded();
   await fixturePage.screenshot({ path: 'node_modules/review-file-preview.png' });
-  await fixturePage.locator('#mca-side-panel-host [data-close]').click();
+  await fixturePage.locator('#mca-side-panel-host [data-close].close-button').click();
   await fixturePage.waitForFunction(() => !document.documentElement.classList.contains('mca-panel-open'));
   const restored = await fixturePage.locator('[data-region="grade-actions-panel"]').boundingBox();
   assert.equal(restored.width, 1280);
@@ -924,13 +980,13 @@ try {
       assert.equal(await fixturePage.evaluate(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('iframe').contentDocument), null);
       await advanced.locator('#endpointPort').fill('65536');
       assert.equal(await advanced.locator('#endpointPort').evaluate(element => element.checkValidity()), false);
-      await advanced.locator('#baseUrl').fill(baseUrl);
+      await fillFullUrl(advanced, baseUrl);
       await advanced.locator('#load-models').click();
       await advanced.locator('#available-models option').first().waitFor();
       await advanced.locator('#test-connection').click();
       await waitForAdvancedStatus('Conexión verificada');
       await advanced.locator('#provider').selectOption('lm-studio');
-      await advanced.locator('#baseUrl').fill(`${baseUrl}/v1`);
+      await fillFullUrl(advanced, `${baseUrl}/v1`);
       await advanced.locator('#model').fill('fictional-vision');
       await advanced.locator('#apiKey').fill('fictional-panel-key');
       await advanced.locator('#test-connection').click();
@@ -993,11 +1049,14 @@ try {
   await (await criteriaField('[data-assignment-instructions]')).fill('Previous instructions');
   await (await criteriaField('[data-course-instructions]')).fill('Course-wide criterion');
   await (await criteriaField('[data-extra-instructions]')).fill('Only student one');
+  // The dot on a scope tab is explained once any scope holds criteria.
+  assert.equal(await panelField('[data-scope-legend]').isVisible(), true);
+  assert.equal(await panelField('[data-scope-tab="course"]').getAttribute('aria-describedby'), 'mca-scope-legend');
   await panelField('.instruction-fields').scrollIntoViewIfNeeded();
   await fixturePage.screenshot({ path: 'node_modules/review-teacher-criteria.png' });
   await (await criteriaField('[data-assignment-instructions]')).fill('Persistent instructions');
   await page.waitForFunction(async () => JSON.stringify(await chrome.storage.local.get(null)).includes('Persistent instructions'));
-  await panelField('[data-close]').click();
+  await panelField('[data-close].close-button').click();
   await fixturePage.locator('#mca-floating-button-host button').click();
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Persistent instructions');
   console.log('PASS: instructions persist locally when closing and reopening the correction sidebar.');
@@ -1069,13 +1128,28 @@ try {
   assert.equal(await fixturePage.locator('input[name="grade"]').inputValue(), '');
   console.log('PASS: delayed AI replies are rejected after navigation and local context is not sent to AI.');
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent === 'Datos detectados listos.');
-  chatDelayMs = 350;
+  chatDelayMs = 2600;
   const uiChat = new Promise(resolve => { onChat = resolve; });
   await panelField('[data-correct]').click();
   await uiChat;
   onChat = null;
-  // The service worker reports its progress while the model writes.
+  // The service worker reports its progress while the model writes, with elapsed time and the call count.
   assert.match(await panelStatus(), /^Redactando la corrección\.\.\. \(\d+ s\)$/);
+  assert.match(await panelField('[data-progress-elapsed]').textContent(), /^\d+:\d\d$/);
+  assert.equal(await panelField('[data-progress-eyebrow]').textContent(), 'Corrigiendo · llamada 1 de 1');
+  assert.equal(await panelField('[data-progress-title]').textContent(), 'Redactando la nota y el comentario');
+  // During a long call the elapsed time and the footer seconds keep moving, and the tokens sent are shown.
+  const elapsedBefore = await panelField('[data-progress-elapsed]').textContent();
+  const statusBefore = await panelStatus();
+  // Before the first token the card says the model is reading the request, and what it sends.
+  assert.match(await panelField('[data-progress-waiting-text]').textContent(), /^El modelo está leyendo ~[\d.,\s]+ tokens\. No escribe nada hasta terminar de leer\.$/);
+  assert.match(await panelField('[data-phase="read"]').textContent(), /^Leyendo la petición · \d+:\d\d$/);
+  assert.match(await panelField('[data-progress-sent]').textContent(), /^~[\d.,\s]+$/);
+  assert.equal(await panelField('[data-progress-received]').textContent(), '—');
+  await panelField('[data-progress]').screenshot({ path: 'node_modules/review-progress-waiting.png' });
+  await fixturePage.waitForTimeout(1300);
+  assert.notEqual(await panelField('[data-progress-elapsed]').textContent(), elapsedBefore);
+  assert.notEqual(await panelStatus(), statusBefore);
   await fixturePage.evaluate(() => history.pushState({}, '', location.href.replace('userid=2', 'userid=3')));
   await fixturePage.waitForFunction(() => {
     const root = document.querySelector('#mca-side-panel-host').shadowRoot;
@@ -1089,6 +1163,8 @@ try {
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent.includes('Corrección aplicada'));
   assert.equal(await fixturePage.locator('input[name="grade"]').inputValue(), '8');
   assert.match(await panelField('[data-result]').textContent(), /Nota propuesta: 8.*Fictional work reviewed/s);
+  // The result starts with what the correction took.
+  assert.match(await panelField('[data-result-run] > summary').textContent(), /^Hecho en \d+:\d\d · 1 llamada · [\d.,\s]+ tokens enviados · [\d.,\s]+ recibidos/);
   const criteriaPayload = JSON.parse(lastChat.messages[1].content.split('Assignment data:\n')[1].split('\n\nAttached evidence JSON:')[0]);
   // Teacher criteria are sent once, in the system message.
   assert.doesNotMatch(lastChat.messages[1].content, /Course-wide criterion|Persistent instructions/);
@@ -1097,13 +1173,34 @@ try {
   assert.ok(lastChat.messages[0].content.includes('Persistent instructions'));
   assert.match(lastChat.messages[0].content, /Teacher-declared assessment assumptions and waivers are authoritative/);
   console.log('PASS: sidebar teacher criteria reach the provider as explicit system guidance with declared-assumption handling.');
+  // While the model writes, the card shows the live speed, the tokens received and the writing phase.
+  streamChat = true;
+  await panelField('[data-correct]').click();
+  await panelField('[data-progress-speed]').waitFor({ state: 'visible' });
+  await fixturePage.waitForFunction(() => /^\d+([.,]\d)?$/.test(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-progress-speed-value]').textContent));
+  assert.match(await panelField('[data-phase="read"]').textContent(), /^Leyó la petición · \d+:\d\d$/);
+  assert.match(await panelField('[data-phase="write"]').textContent(), /^Escribiendo · \d+:\d\d$/);
+  assert.match(await panelField('[data-progress-received]').textContent(), /^\d+$/);
+  assert.equal(await panelField('[data-progress-waiting]').isVisible(), false);
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-progress-speed] polyline'));
+  await panelField('[data-progress]').screenshot({ path: 'node_modules/review-progress-writing.png' });
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent.includes('Corrección aplicada'), null, { timeout: 30000 });
+  assert.match(await panelField('[data-result-run] > summary').textContent(), /tokens\/s$/);
+  await panelField('[data-result-run] > summary').click();
+  assert.match(await panelField('[data-result-run] li').first().textContent(), /^Corrección · \d+:\d\d — leyó \d+:\d\d, escribió \d+:\d\d · 900 → \d+ · [\d.,]+ tokens\/s$/);
+  streamChat = false;
+  console.log('PASS: the progress card shows reading and writing phases, live speed and tokens, and the result keeps a summary of each call.');
 
   assert.equal(await panelField('[data-correction]').isVisible(), false);
   console.log('PASS: a generated correction is shown as readable feedback and a proposed grade while its JSON stays behind the tool icon.');
   console.log('PASS: navigation during a panel request cancels the old work, restores controls, and allows a fresh correction without stale UI updates.');
   // With "correct when moving to the next student" on, the next student's correction starts by itself;
   // a student already corrected on this page is not corrected again.
+  // The option lives in AI settings; the header then shows that correction is automatic.
+  await panelField('[data-tool="settings"].ai-chip').click();
   await panelField('[data-auto-correct]').check();
+  await panelField('[data-auto-badge]').waitFor({ state: 'visible' });
+  await panelField('[data-tool-pane="settings"] [data-tool-back]').click();
   await page.waitForFunction(async () => (await chrome.storage.local.get('mca.autoCorrectNext'))['mca.autoCorrectNext'] === true);
   // The next student has no grade yet. Moodle loads them in steps: the user first, then the
   // submission, so the panel resets more than once for the same student.
@@ -1130,7 +1227,10 @@ try {
   await fixturePage.waitForTimeout(1000);
   onChat = null;
   assert.equal(repeatedChats, 0);
+  await panelField('[data-tool="settings"].ai-chip').click();
   await panelField('[data-auto-correct]').uncheck();
+  await panelField('[data-auto-badge]').waitFor({ state: 'hidden' });
+  await panelField('[data-tool-pane="settings"] [data-tool-back]').click();
   await page.waitForFunction(async () => (await chrome.storage.local.get('mca.autoCorrectNext'))['mca.autoCorrectNext'] === false);
   console.log('PASS: the next student is corrected automatically when chosen, also when Moodle loads them in steps; a student with a grade or already corrected is not corrected again.');
   await (await criteriaField('[data-extra-instructions]')).fill('Only student three');
@@ -1335,6 +1435,29 @@ try {
   assert.equal(frozenRubric.ok, false);
   assert.match(frozenRubric.error, /bloqueado/);
   console.log('PASS: a frozen Moodle rubric stops the correction instead of reporting levels that Moodle will not save.');
+  await fixturePage.locator('#audit-rubric').evaluate(element => element.classList.remove('evaluate', 'frozen'));
+  // The result names the rubric level chosen for each criterion, so the teacher can check it in the panel.
+  // A page change starts the panel afresh, so the JSON applies to the form now shown.
+  await fixturePage.evaluate(() => history.pushState({}, '', `${location.href}&review=rubric`));
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent === 'Datos detectados listos.');
+  await openPanelTool('json');
+  await panelField('[data-external-correction]').fill(JSON.stringify(rubricCorrection));
+  await panelField('[data-apply-correction]').click();
+  await panelField('[data-tool-pane="json"] [data-tool-back]').click();
+  await fixturePage.waitForFunction(() => [...document.querySelector('#mca-side-panel-host').shadowRoot.querySelectorAll('[data-result] .result-level')].map(level => level.textContent).join('|') === 'Nivel 2 de 2 — High|Nivel 1 de 2 — Low');
+  // An error is shown at the top of the panel with its message, not only in the footer.
+  await openPanelTool('json');
+  await panelField('[data-external-correction]').fill('{');
+  await panelField('[data-apply-correction]').click();
+  await panelField('[data-alert]').waitFor({ state: 'visible' });
+  assert.equal(await panelField('[data-alert-title]').textContent(), 'No se ha podido aplicar el JSON');
+  assert.match(await panelField('[data-alert-message]').textContent(), /JSON inválido/);
+  assert.equal(await panelField('[data-alert-retry]').isVisible(), false);
+  await panelField('[data-alert-dismiss]').click();
+  await panelField('[data-alert]').waitFor({ state: 'hidden' });
+  await panelField('[data-external-correction]').fill('');
+  await panelField('[data-tool-pane="json"] [data-tool-back]').click();
+  console.log('PASS: the result shows each chosen rubric level, and errors appear as a dismissible notice at the top of the panel.');
   await fixturePage.locator('#audit-rubric').evaluate((element) => element.remove());
   console.log('PASS: rubric selections require explicit identities and apply correctly even in reverse criterion order.');
   const statusText = () => fixturePage.evaluate(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent);
@@ -1342,7 +1465,7 @@ try {
   const clearStatus = () => fixturePage.evaluate(() => { document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent = ''; });
   // Moodle redraws the grading form without a navigation; reopening the panel detects it again.
   const reopenPanel = async () => {
-    await panelField('[data-close]').click();
+    await panelField('[data-close].close-button').click();
     await fixturePage.locator('#mca-floating-button-host button').click();
     await waitForStatus(/^Datos detectados listos\.$/);
   };
@@ -1413,7 +1536,7 @@ try {
   await panelField('[data-correct]').click();
   await guideChat;
   onChat = null;
-  await fixturePage.waitForFunction(() => /Se enviarán \d+ página\(s\), \d+ imagen\(es\) y unos [\d.,\s]+ tokens en 1 bloque\(s\)\./
+  await fixturePage.waitForFunction(() => /Se enviarán \d+ páginas?, \d+ (?:imagen|imágenes) y unos [\d.,\s]+ tokens en 1 bloque\./
     .test(document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-result]').textContent), null, { timeout: 5000 });
   await waitForStatus(/Corrección aplicada/, 60000);
   chatDelayMs = 0;
@@ -1481,7 +1604,7 @@ try {
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').dataset.navigationWatch === 'paused');
   await fixturePage.locator('#mca-floating-button-host button').click();
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').dataset.navigationWatch === 'active');
-  await panelField('[data-close]').click();
+  await panelField('[data-close].close-button').click();
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').dataset.navigationWatch === 'paused');
   await fixturePage.locator('#mca-floating-button-host button').click();
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').dataset.navigationWatch === 'active');

@@ -18,7 +18,7 @@ const renderSites = async () => {
     label.textContent = site.label;
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'secondary';
+    remove.className = 'destructive';
     remove.textContent = MoodliaCorrectorI18n.t('Quitar');
     remove.setAttribute('aria-label', MoodliaCorrectorI18n.message`Quitar ${site.label}`);
     remove.addEventListener('click', () => runAction(async () => {
@@ -36,6 +36,31 @@ const renderSites = async () => {
   }));
   document.querySelector('#empty-sites').hidden = sites.length > 0;
 };
+
+// AI status line: a coloured dot plus text, so the state never depends on colour alone.
+const aiStatus = document.querySelector('#ai-status');
+const aiStatusText = document.querySelector('#ai-status-text');
+const setAiStatus = (state, text) => {
+  aiStatus.dataset.state = state;
+  aiStatusText.textContent = text;
+};
+const loadAiStatus = async () => {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'mca.getAiRuntimeStatus' });
+    if (!response?.ok) throw new Error(response?.error || MoodliaCorrectorI18n.t('IA no disponible'));
+    const config = response.status?.appConfig || {};
+    if (config.reachable && config.configured && !config.reason) setAiStatus('ready', MoodliaCorrectorI18n.message`IA: ${config.model} conectada`);
+    else if (config.reason) setAiStatus('error', MoodliaCorrectorI18n.message`IA no disponible: ${MoodliaCorrectorI18n.t(config.reason)}`);
+    else if (!config.configured) setAiStatus('unconfigured', MoodliaCorrectorI18n.t('IA no configurada'));
+    else setAiStatus('error', MoodliaCorrectorI18n.t('IA no disponible'));
+  } catch (error) {
+    setAiStatus('error', MoodliaCorrectorI18n.message`IA no disponible: ${MoodliaCorrectorI18n.t(error.message || String(error))}`);
+  }
+};
+document.querySelector('#open-ai-settings').addEventListener('click', () => {
+  void chrome.runtime.openOptionsPage().then(() => window.close()).catch(error => setStatus(error.message || String(error)));
+});
+void loadAiStatus();
 
 document.querySelector('#add-site').addEventListener('click', () => {
   addView.hidden = false;

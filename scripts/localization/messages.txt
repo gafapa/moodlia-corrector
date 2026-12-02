@@ -382,3 +382,116 @@ Encrypted file|Archivo cifrado|Fichier chiffré|Verschlüsselte Datei|Arquivo cr
 Empty file|Archivo vacío|Fichier vide|Leere Datei|Arquivo vazio|File vuoto|Ficheiro baleiro|Fitxer buit
 Damaged file|Archivo dañado|Fichier endommagé|Beschädigte Datei|Arquivo danificado|File danneggiato|Ficheiro danado|Fitxer malmès
 Exceeds the 20 MB limit|Supera el límite de 20 MB|Dépasse la limite de 20 Mo|Überschreitet die Grenze von 20 MB|Excede o limite de 20 MB|Supera il limite di 20 MB|Supera o límite de 20 MB|Supera el límit de 20 MB
+Ollama reasoning|Razonamiento de Ollama|Raisonnement Ollama|Ollama-Denkmodus|Raciocínio do Ollama|Ragionamento di Ollama|Razoamento de Ollama|Raonament d’Ollama
+Faster response|Respuesta más rápida|Réponse plus rapide|Schnellere Antwort|Resposta mais rápida|Risposta più rapida|Resposta máis rápida|Resposta més ràpida
+Model default|Predeterminado del modelo|Réglage par défaut du modèle|Modellstandard|Padrão do modelo|Impostazione del modello|Predeterminado do modelo|Valor predeterminat del model
+Faster response disables optional reasoning. The model default may take longer and can change the assessment.|La respuesta más rápida desactiva el razonamiento opcional. El modo predeterminado del modelo puede tardar más y cambiar la evaluación.|La réponse plus rapide désactive le raisonnement facultatif. Le réglage du modèle peut prendre plus de temps et modifier l’évaluation.|Die schnellere Antwort deaktiviert optionales Denken. Der Modellstandard kann länger dauern und die Bewertung verändern.|A resposta mais rápida desativa o raciocínio opcional. O padrão do modelo pode demorar mais e alterar a avaliação.|La risposta più rapida disattiva il ragionamento facoltativo. L’impostazione del modello può richiedere più tempo e modificare la valutazione.|A resposta máis rápida desactiva o razoamento opcional. O modo predeterminado do modelo pode tardar máis e cambiar a avaliación.|La resposta més ràpida desactiva el raonament opcional. El mode predeterminat del model pot trigar més i canviar l’avaluació.
+Panel width|Ancho del panel|Largeur du panneau|Breite des Bereichs|Largura do painel|Larghezza del pannello|Ancho do panel|Amplada del tauler
+View Moodle|Ver Moodle|Voir Moodle|Moodle anzeigen|Ver o Moodle|Vedi Moodle|Ver Moodle|Mostra Moodle
+Automatic correction is on: each student who has not been corrected is sent to the AI when opened.|La corrección automática está activada: cada alumno sin corregir se envía a la IA al abrirlo.|La correction automatique est activée : chaque élève non corrigé est envoyé à l’IA à son ouverture.|Die automatische Korrektur ist aktiv: Jede noch nicht korrigierte Abgabe wird beim Öffnen an die KI gesendet.|A correção automática está ativada: cada aluno ainda não corrigido é enviado à IA ao ser aberto.|La correzione automatica è attiva: ogni studente non ancora corretto viene inviato all’IA quando lo apri.|A corrección automática está activada: cada alumno sen corrixir envíase á IA ao abrilo.|La correcció automàtica està activada: cada alumne sense corregir s’envia a la IA en obrir-lo.
+Automatic|Automática|Automatique|Automatisch|Automática|Automatica|Automática|Automàtica
+Retry|Reintentar|Réessayer|Erneut versuchen|Tentar novamente|Riprova|Tentar de novo|Torna-ho a provar
+View diagnostics|Ver diagnóstico|Voir le diagnostic|Diagnose anzeigen|Ver diagnóstico|Vedi diagnostica|Ver diagnóstico|Mostra el diagnòstic
+Close notice|Cerrar aviso|Fermer l’avis|Hinweis schließen|Fechar aviso|Chiudi avviso|Pechar aviso|Tanca l’avís
+With a local model, each AI call can take several minutes.|Con un modelo local, cada llamada a la IA puede tardar varios minutos.|Avec un modèle local, chaque appel à l’IA peut prendre plusieurs minutes.|Mit einem lokalen Modell kann jeder KI-Aufruf mehrere Minuten dauern.|Com um modelo local, cada chamada à IA pode levar vários minutos.|Con un modello locale, ogni chiamata all’IA può richiedere diversi minuti.|Cun modelo local, cada chamada á IA pode tardar varios minutos.|Amb un model local, cada crida a la IA pot trigar diversos minuts.
+Has saved criteria|Tiene criterio guardado|Contient des critères enregistrés|Enthält gespeicherte Kriterien|Tem critérios guardados|Contiene criteri salvati|Ten criterio gardado|Té criteris desats
+When you open a student who has not been corrected, their work is sent to the AI without pressing the button.|Al abrir un alumno sin corregir, su trabajo se envía a la IA sin pulsar el botón.|Quand vous ouvrez un élève non corrigé, son travail est envoyé à l’IA sans appuyer sur le bouton.|Wenn Sie eine noch nicht korrigierte Abgabe öffnen, wird sie ohne Klick an die KI gesendet.|Ao abrir um aluno ainda não corrigido, o trabalho é enviado à IA sem clicar no botão.|Quando apri uno studente non ancora corretto, il suo lavoro viene inviato all’IA senza premere il pulsante.|Ao abrir un alumno sen corrixir, o seu traballo envíase á IA sen premer o botón.|En obrir un alumne sense corregir, la seva feina s’envia a la IA sense prémer el botó.
+Call $1 of $2|Llamada $1 de $2|Appel $1 sur $2|Aufruf $1 von $2|Chamada $1 de $2|Chiamata $1 di $2|Chamada $1 de $2|Crida $1 de $2
+The correction could not be prepared|No se ha podido preparar la corrección|Impossible de préparer la correction|Die Korrektur konnte nicht vorbereitet werden|Não foi possível preparar a correção|Impossibile preparare la correzione|Non se puido preparar a corrección|No s’ha pogut preparar la correcció
+The correction could not be completed|No se ha podido completar la corrección|Impossible de terminer la correction|Die Korrektur konnte nicht abgeschlossen werden|Não foi possível concluir a correção|Impossibile completare la correzione|Non se puido completar a corrección|No s’ha pogut completar la correcció
+The JSON could not be applied|No se ha podido aplicar el JSON|Impossible d’appliquer le JSON|Das JSON konnte nicht angewendet werden|Não foi possível aplicar o JSON|Impossibile applicare il JSON|Non se puido aplicar o JSON|No s’ha pogut aplicar el JSON
+The Moodle data could not be read|No se han podido leer los datos de Moodle|Impossible de lire les données de Moodle|Die Moodle-Daten konnten nicht gelesen werden|Não foi possível ler os dados do Moodle|Impossibile leggere i dati di Moodle|Non se puideron ler os datos de Moodle|No s’han pogut llegir les dades de Moodle
+Reads images|Lee imágenes|Lit les images|Liest Bilder|Lê imagens|Legge immagini|Le imaxes|Llegeix imatges
+Text only|Solo texto|Texte uniquement|Nur Text|Somente texto|Solo testo|Só texto|Només text
+Can correct PDFs and images.|Puede corregir PDF e imágenes.|Peut corriger les PDF et les images.|Kann PDFs und Bilder korrigieren.|Pode corrigir PDFs e imagens.|Può correggere PDF e immagini.|Pode corrixir PDF e imaxes.|Pot corregir PDF i imatges.
+Cannot correct PDFs or images: choose a vision model.|No puede corregir PDF ni imágenes: elige un modelo con visión.|Ne peut pas corriger les PDF ni les images : choisissez un modèle avec vision.|Kann keine PDFs oder Bilder korrigieren: Wählen Sie ein Modell mit Bildverständnis.|Não pode corrigir PDFs nem imagens: escolha um modelo com visão.|Non può correggere PDF né immagini: scegli un modello con visione.|Non pode corrixir PDF nin imaxes: escolle un modelo con visión.|No pot corregir PDF ni imatges: tria un model amb visió.
+Level $1 of $2|Nivel $1 de $2|Niveau $1 sur $2|Stufe $1 von $2|Nível $1 de $2|Livello $1 di $2|Nivel $1 de $2|Nivell $1 de $2
+$1 point|$1 punto|$1 point|$1 Punkt|$1 ponto|$1 punto|$1 punto|$1 punt
+$1 points|$1 puntos|$1 points|$1 Punkte|$1 pontos|$1 punti|$1 puntos|$1 punts
+$1 occurrence|$1 aparición|$1 occurrence|$1 Vorkommen|$1 ocorrência|$1 occorrenza|$1 aparición|$1 aparició
+$1 occurrences|$1 apariciones|$1 occurrences|$1 Vorkommen|$1 ocorrências|$1 occorrenze|$1 aparicións|$1 aparicions
+The student's name was replaced in what was sent to the AI ($1).|El nombre del alumno/a se ha sustituido en lo enviado a la IA ($1).|Le nom de l’élève a été remplacé dans ce qui a été envoyé à l’IA ($1).|Der Name der lernenden Person wurde in den Daten für die KI ersetzt ($1).|O nome do aluno foi substituído no que foi enviado à IA ($1).|Il nome dello studente è stato sostituito in ciò che è stato inviato all’IA ($1).|O nome do alumno/a substituíuse no enviado á IA ($1).|El nom de l’alumne/a s’ha substituït en allò enviat a la IA ($1).
+Evidence review|Revisión de evidencias|Examen des preuves|Prüfung der Belege|Revisão das evidências|Revisione delle prove|Revisión de evidencias|Revisió de les evidències
+Notes summary|Resumen de notas|Résumé des notes|Zusammenfassung der Notizen|Resumo das notas|Riepilogo delle note|Resumo de notas|Resum de notes
+Grade and feedback|Nota y comentario|Note et commentaire|Note und Kommentar|Nota e comentário|Voto e commento|Nota e comentario|Nota i comentari
+Answer repair|Reparación de la respuesta|Réparation de la réponse|Reparatur der Antwort|Reparo da resposta|Riparazione della risposta|Reparación da resposta|Reparació de la resposta
+Connection test|Prueba de conexión|Test de connexion|Verbindungstest|Teste de conexão|Test di connessione|Proba de conexión|Prova de connexió
+Latest correction|Última corrección|Dernière correction|Letzte Korrektur|Última correção|Ultima correzione|Última corrección|Darrera correcció
+model load $1|carga del modelo $1|chargement du modèle $1|Laden des Modells $1|carregamento do modelo $1|caricamento del modello $1|carga do modelo $1|càrrega del model $1
+reading $1|lectura $1|lecture $1|Lesen $1|leitura $1|lettura $1|lectura $1|lectura $1
+generation $1|generación $1|génération $1|Generierung $1|geração $1|generazione $1|xeración $1|generació $1
+$1 tokens/s|$1 tokens/s|$1 jetons/s|$1 Tokens/s|$1 tokens/s|$1 token/s|$1 tokens/s|$1 tokens/s
+About to send $1, $2 and about $3 tokens in $4.|Se enviarán $1, $2 y unos $3 tokens en $4.|Envoi prévu : $1, $2 et environ $3 jetons en $4.|Gesendet werden $1, $2 und etwa $3 Tokens in $4.|Serão enviadas $1, $2 e cerca de $3 tokens em $4.|Verranno inviate $1, $2 e circa $3 token in $4.|Enviaranse $1, $2 e uns $3 tokens en $4.|S’enviaran $1, $2 i uns $3 tokens en $4.
+$1 page|$1 página|$1 page|$1 Seite|$1 página|$1 pagina|$1 páxina|$1 pàgina
+$1 pages|$1 páginas|$1 pages|$1 Seiten|$1 páginas|$1 pagine|$1 páxinas|$1 pàgines
+$1 image|$1 imagen|$1 image|$1 Bild|$1 imagem|$1 immagine|$1 imaxe|$1 imatge
+$1 images|$1 imágenes|$1 images|$1 Bilder|$1 imagens|$1 immagini|$1 imaxes|$1 imatges
+$1 block|$1 bloque|$1 bloc|$1 Block|$1 bloco|$1 blocco|$1 bloque|$1 bloc
+$1 blocks|$1 bloques|$1 blocs|$1 Blöcke|$1 blocos|$1 blocchi|$1 bloques|$1 blocs
+$1 file|$1 archivo|$1 fichier|$1 Datei|$1 arquivo|$1 file|$1 ficheiro|$1 fitxer
+$1 files|$1 archivos|$1 fichiers|$1 Dateien|$1 arquivos|$1 file|$1 ficheiros|$1 fitxers
+$1 additional file|$1 archivo adicional|$1 fichier supplémentaire|$1 zusätzliche Datei|$1 arquivo adicional|$1 file aggiuntivo|$1 ficheiro adicional|$1 fitxer addicional
+$1 additional files|$1 archivos adicionales|$1 fichiers supplémentaires|$1 zusätzliche Dateien|$1 arquivos adicionais|$1 file aggiuntivi|$1 ficheiros adicionais|$1 fitxers addicionals
+$1 criterion|$1 criterio|$1 critère|$1 Kriterium|$1 critério|$1 criterio|$1 criterio|$1 criteri
+$1 criteria|$1 criterios|$1 critères|$1 Kriterien|$1 critérios|$1 criteri|$1 criterios|$1 criteris
+$1 included|$1 incluido|$1 inclus|$1 einbezogen|$1 incluído|$1 incluso|$1 incluído|$1 inclòs
+$1 included|$1 incluidos|$1 inclus|$1 einbezogen|$1 incluídos|$1 inclusi|$1 incluídos|$1 inclosos
+$1 skipped|$1 omitido|$1 ignoré|$1 übersprungen|$1 ignorado|$1 ignorato|$1 omitido|$1 omès
+$1 skipped|$1 omitidos|$1 ignorés|$1 übersprungen|$1 ignorados|$1 ignorati|$1 omitidos|$1 omesos
+Ready. $1.|Listo. $1.|Prêt. $1.|Bereit. $1.|Pronto. $1.|Pronto. $1.|Listo. $1.|A punt. $1.
+$1 provider available|$1 proveedor disponible|$1 fournisseur disponible|$1 Anbieter verfügbar|$1 provedor disponível|$1 provider disponibile|$1 provedor dispoñible|$1 proveïdor disponible
+$1 providers available|$1 proveedores disponibles|$1 fournisseurs disponibles|$1 Anbieter verfügbar|$1 provedores disponíveis|$1 provider disponibili|$1 provedores dispoñibles|$1 proveïdors disponibles
+$1 statement link is not sent to the AI|$1 enlace del enunciado no se envía a la IA|$1 lien de l’énoncé n’est pas envoyé à l’IA|$1 Link aus der Aufgabenstellung wird nicht an die KI gesendet|$1 link do enunciado não é enviado à IA|$1 link della consegna non viene inviato all’IA|$1 ligazón do enunciado non se envía á IA|$1 enllaç de l’enunciat no s’envia a la IA
+$1 statement links are not sent to the AI|$1 enlaces del enunciado no se envían a la IA|$1 liens de l’énoncé ne sont pas envoyés à l’IA|$1 Links aus der Aufgabenstellung werden nicht an die KI gesendet|$1 links do enunciado não são enviados à IA|$1 link della consegna non vengono inviati all’IA|$1 ligazóns do enunciado non se envían á IA|$1 enllaços de l’enunciat no s’envien a la IA
+Preferences|Preferencias|Préférences|Einstellungen|Preferências|Preferenze|Preferencias|Preferències
+Edit full URL|Editar la URL completa|Modifier l’URL complète|Vollständige URL bearbeiten|Editar URL completa|Modifica URL completo|Editar o URL completo|Edita l’URL complet
+Use this for addresses the fields above cannot express. The fields update when the URL is valid.|Úsala para direcciones que los campos anteriores no pueden expresar. Los campos se actualizan cuando la URL es válida.|Utilisez-la pour les adresses que les champs ci-dessus ne peuvent pas exprimer. Les champs se mettent à jour lorsque l’URL est valide.|Verwenden Sie dies für Adressen, die die Felder oben nicht abbilden können. Die Felder werden aktualisiert, sobald die URL gültig ist.|Use para endereços que os campos acima não conseguem representar. Os campos são atualizados quando a URL é válida.|Usalo per indirizzi che i campi sopra non possono rappresentare. I campi si aggiornano quando l’URL è valido.|Úsao para enderezos que os campos anteriores non poden expresar. Os campos actualízanse cando o URL é válido.|Feu-lo servir per a adreces que els camps anteriors no poden expressar. Els camps s’actualitzen quan l’URL és vàlid.
+AI: $1 connected|IA: $1 conectada|IA : $1 connectée|KI: $1 verbunden|IA: $1 conectada|IA: $1 connessa|IA: $1 conectada|IA: $1 connectada
+AI not configured|IA no configurada|IA non configurée|KI nicht konfiguriert|IA não configurada|IA non configurata|IA non configurada|IA no configurada
+AI unavailable: $1|IA no disponible: $1|IA indisponible : $1|KI nicht verfügbar: $1|IA indisponível: $1|IA non disponibile: $1|IA non dispoñible: $1|IA no disponible: $1
+$1 model found|$1 modelo disponible|$1 modèle trouvé|$1 Modell gefunden|$1 modelo encontrado|$1 modello trovato|$1 modelo dispoñible|$1 model disponible
+$1 models found|$1 modelos disponibles|$1 modèles trouvés|$1 Modelle gefunden|$1 modelos encontrados|$1 modelli trovati|$1 modelos dispoñibles|$1 models disponibles
+$1. Choose a model and test the connection.|$1. Elige uno y prueba la conexión.|$1. Choisissez-en un et testez la connexion.|$1. Modell wählen und Verbindung testen.|$1. Escolha um e teste a conexão.|$1. Scegline uno e verifica la connessione.|$1. Escolle un e proba a conexión.|$1. Tria’n un i prova la connexió.
+Reviewing the evidence|Revisando las evidencias|Examen des preuves|Belege werden geprüft|Revisando as evidências|Revisione delle prove|Revisando as evidencias|Revisant les evidències
+Writing the grade and feedback|Redactando la nota y el comentario|Rédaction de la note et du commentaire|Note und Kommentar werden verfasst|Redigindo a nota e o comentário|Stesura del voto e del commento|Redactando a nota e o comentario|Redactant la nota i el comentari
+Summarizing the notes|Resumiendo las notas|Résumé des notes|Notizen werden zusammengefasst|Resumindo as notas|Riepilogo delle note|Resumindo as notas|Resumint les notes
+Completing the answer|Completando la respuesta|Complétion de la réponse|Antwort wird vervollständigt|Completando a resposta|Completamento della risposta|Completando a resposta|Completant la resposta
+Extra review|Revisión extra|Examen supplémentaire|Zusätzliche Prüfung|Revisão extra|Revisione aggiuntiva|Revisión extra|Revisió addicional
+Block $1|Bloque $1|Bloc $1|Block $1|Bloco $1|Blocco $1|Bloque $1|Bloc $1
+Final grade|Nota final|Note finale|Endnote|Nota final|Voto finale|Nota final|Nota final
+Repair|Reparación|Réparation|Reparatur|Reparo|Riparazione|Reparación|Reparació
+Recent speed: between $1 and $2 tokens/s|Velocidad reciente: entre $1 y $2 tokens/s|Vitesse récente : entre $1 et $2 jetons/s|Aktuelle Geschwindigkeit: zwischen $1 und $2 Tokens/s|Velocidade recente: entre $1 e $2 tokens/s|Velocità recente: tra $1 e $2 token/s|Velocidade recente: entre $1 e $2 tokens/s|Velocitat recent: entre $1 i $2 tokens/s
+Correcting · call $1 of $2|Corrigiendo · llamada $1 de $2|Correction · appel $1 sur $2|Korrektur · Aufruf $1 von $2|Corrigindo · chamada $1 de $2|Correzione · chiamata $1 di $2|Corrixindo · chamada $1 de $2|Corregint · crida $1 de $2
+Filling in the Moodle form|Rellenando el formulario de Moodle|Remplissage du formulaire Moodle|Moodle-Formular wird ausgefüllt|Preenchendo o formulário do Moodle|Compilazione del modulo di Moodle|Enchendo o formulario de Moodle|Emplenant el formulari de Moodle
+Preparing the files|Preparando los archivos|Préparation des fichiers|Dateien werden vorbereitet|Preparando os arquivos|Preparazione dei file|Preparando os ficheiros|Preparant els fitxers
+Block $1 of $2|Bloque $1 de $2|Bloc $1 sur $2|Block $1 von $2|Bloco $1 de $2|Blocco $1 di $2|Bloque $1 de $2|Bloc $1 de $2
+From the notes of each block|A partir de las notas de cada bloque|À partir des notes de chaque bloc|Aus den Notizen jedes Blocks|A partir das notas de cada bloco|A partire dalle note di ogni blocco|A partir das notas de cada bloque|A partir de les notes de cada bloc
+in progress|en curso|en cours|läuft|em andamento|in corso|en curso|en curs
+Read the request · $1|Leyó la petición · $1|Requête lue · $1|Anfrage gelesen · $1|Leu a solicitação · $1|Richiesta letta · $1|Leu a petición · $1|Ha llegit la petició · $1
+Reading the request · $1|Leyendo la petición · $1|Lecture de la requête · $1|Anfrage wird gelesen · $1|Lendo a solicitação · $1|Lettura della richiesta · $1|Lendo a petición · $1|Llegint la petició · $1
+Writing · $1|Escribiendo · $1|Écriture · $1|Schreibt · $1|Escrevendo · $1|Scrittura · $1|Escribindo · $1|Escrivint · $1
+Write|Escribir|Écrire|Schreiben|Escrever|Scrivere|Escribir|Escriure
+The model is reading ~$1 tokens and $2. It writes nothing until it has finished reading.|El modelo está leyendo ~$1 tokens y $2. No escribe nada hasta terminar de leer.|Le modèle lit ~$1 jetons et $2. Il n’écrit rien avant d’avoir fini de lire.|Das Modell liest ~$1 Tokens und $2. Es schreibt nichts, bevor es fertig gelesen hat.|O modelo está lendo ~$1 tokens e $2. Não escreve nada até terminar de ler.|Il modello sta leggendo ~$1 token e $2. Non scrive nulla finché non ha finito di leggere.|O modelo está lendo ~$1 tokens e $2. Non escribe nada ata rematar de ler.|El model està llegint ~$1 tokens i $2. No escriu res fins que acaba de llegir.
+The model is reading ~$1 tokens. It writes nothing until it has finished reading.|El modelo está leyendo ~$1 tokens. No escribe nada hasta terminar de leer.|Le modèle lit ~$1 jetons. Il n’écrit rien avant d’avoir fini de lire.|Das Modell liest ~$1 Tokens. Es schreibt nichts, bevor es fertig gelesen hat.|O modelo está lendo ~$1 tokens. Não escreve nada até terminar de ler.|Il modello sta leggendo ~$1 token. Non scrive nulla finché non ha finito di leggere.|O modelo está lendo ~$1 tokens. Non escribe nada ata rematar de ler.|El model està llegint ~$1 tokens. No escriu res fins que acaba de llegir.
+Waiting $1|Espera $1|Attente $1|Wartezeit $1|Espera $1|Attesa $1|Espera $1|Espera $1
+Usual with this model: ~$1|Lo habitual con este modelo: ~$1|Habituel avec ce modèle : ~$1|Üblich bei diesem Modell: ~$1|O habitual com este modelo: ~$1|Di solito con questo modello: ~$1|O habitual con este modelo: ~$1|L’habitual amb aquest model: ~$1
+in this call|en esta llamada|dans cet appel|in diesem Aufruf|nesta chamada|in questa chiamata|nesta chamada|en aquesta crida
+nothing yet|aún nada|rien pour l’instant|noch nichts|nada ainda|ancora niente|aínda nada|encara res
+text only|solo texto|texte uniquement|nur Text|somente texto|solo testo|só texto|només text
+Less than 1 min left (approximate)|Queda menos de 1 min (aproximado)|Moins d’1 min restante (approximatif)|Weniger als 1 Min. übrig (ungefähr)|Falta menos de 1 min (aproximado)|Manca meno di 1 min (approssimativo)|Queda menos de 1 min (aproximado)|Queda menys d’1 min (aproximat)
+About $1 min left (approximate)|Quedan ~$1 min (aproximado)|Environ $1 min restantes (approximatif)|Etwa $1 Min. übrig (ungefähr)|Faltam ~$1 min (aproximado)|Mancano ~$1 min (approssimativo)|Quedan ~$1 min (aproximado)|Queden ~$1 min (aproximat)
+Total: $1 sent · $2 received|Total: $1 enviados · $2 recibidos|Total : $1 envoyés · $2 reçus|Gesamt: $1 gesendet · $2 empfangen|Total: $1 enviados · $2 recebidos|Totale: $1 inviati · $2 ricevuti|Total: $1 enviados · $2 recibidos|Total: $1 enviats · $2 rebuts
+Taking more than twice as long as usual. If it continues, check Data and diagnostics.|Tarda más del doble de lo habitual. Si sigue así, mira Datos y diagnóstico.|Plus de deux fois plus long que d’habitude. Si cela continue, consultez Données et diagnostic.|Dauert mehr als doppelt so lange wie üblich. Wenn es so bleibt, prüfen Sie Daten und Diagnose.|Está levando mais que o dobro do habitual. Se continuar, veja Dados e diagnóstico.|Impiega più del doppio del solito. Se continua, controlla Dati e diagnostica.|Tarda máis do dobre do habitual. Se segue así, mira Datos e diagnóstico.|Triga més del doble de l’habitual. Si continua així, mira Dades i diagnòstic.
+Done in $1|Hecho en $1|Terminé en $1|Fertig in $1|Concluído em $1|Fatto in $1|Feito en $1|Fet en $1
+$1 call|$1 llamada|$1 appel|$1 Aufruf|$1 chamada|$1 chiamata|$1 chamada|$1 crida
+$1 calls|$1 llamadas|$1 appels|$1 Aufrufe|$1 chamadas|$1 chiamate|$1 chamadas|$1 crides
+$1 tokens sent|$1 tokens enviados|$1 jetons envoyés|$1 Tokens gesendet|$1 tokens enviados|$1 token inviati|$1 tokens enviados|$1 tokens enviats
+$1 received|$1 recibidos|$1 reçus|$1 empfangen|$1 recebidos|$1 ricevuti|$1 recibidos|$1 rebuts
+read $1, wrote $2|leyó $1, escribió $2|lu $1, écrit $2|gelesen $1, geschrieben $2|leu $1, escreveu $2|letto $1, scritto $2|leu $1, escribiu $2|ha llegit $1, ha escrit $2
+elapsed|transcurrido|écoulé|vergangen|decorrido|trascorso|transcorrido|transcorregut
+Speed|Velocidad|Vitesse|Geschwindigkeit|Velocidade|Velocità|Velocidade|Velocitat
+average for this call|media de esta llamada|moyenne de cet appel|Durchschnitt dieses Aufrufs|média desta chamada|media di questa chiamata|media desta chamada|mitjana d’aquesta crida
+Received|Recibidos|Reçus|Empfangen|Recebidos|Ricevuti|Recibidos|Rebuts
+Sent|Enviados|Envoyés|Gesendet|Enviados|Inviati|Enviados|Enviats
+tokens|tokens|jetons|Tokens|tokens|token|tokens|tokens
+tokens/s|tokens/s|jetons/s|Tokens/s|tokens/s|token/s|tokens/s|tokens/s

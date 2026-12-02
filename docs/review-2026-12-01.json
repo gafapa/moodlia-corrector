@@ -1,0 +1,50 @@
+{
+  "chromium": "156.0.8078.4",
+  "results": [
+    {
+      "finding": "reasoning-preference",
+      "persisted": true,
+      "providerScopedControl": true,
+      "widths": [
+        1280,
+        360
+      ]
+    },
+    {
+      "finding": "automatic-correction-after-disable",
+      "requests": 0,
+      "grade": ""
+    },
+    {
+      "finding": "automatic-correction-after-close",
+      "requests": 0,
+      "grade": ""
+    },
+    {
+      "finding": "automatic-correction-with-zero-userid",
+      "students": 2,
+      "requests": 2
+    },
+    {
+      "finding": "unrelated-theme-mutations",
+      "mutations": 60,
+      "navigationScans": 0
+    },
+    {
+      "finding": "foreign-online-text-file-sent-to-provider",
+      "detected": false,
+      "sentForeign": false,
+      "browserImageRequests": 5,
+      "extensionFetches": 0
+    },
+    {
+      "finding": "nested-online-wrapper",
+      "foreignFiles": 0
+    },
+    {
+      "finding": "student-authored-rubric",
+      "correctionMethod": "simple-direct",
+      "rubric": []
+    }
+  ]
+}

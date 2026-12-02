@@ -63,3 +63,18 @@ test('reinjecting the runtime preserves the chosen locale and initialized instan
   assert.equal(sandbox.MoodliaCorrectorI18n.locale, 'es');
   assert.equal(sandbox.MoodliaCorrectorI18n.t('Add site'), 'Añadir sitio');
 });
+test('counts use the language plural rules instead of "(s)" forms', async () => {
+  const spanish = createRuntime('es');
+  await spanish.api.init();
+  assert.equal(spanish.api.plural(1, '$1 archivo', '$1 archivos'), '1 archivo');
+  assert.equal(spanish.api.plural(13, '$1 incluido', '$1 incluidos'), '13 incluidos');
+  const french = createRuntime('fr');
+  await french.api.init();
+  // French uses the singular for zero and one.
+  assert.equal(french.api.plural(0, '$1 archivo', '$1 archivos'), '0 fichier');
+  assert.equal(french.api.plural(2, '$1 archivo', '$1 archivos'), '2 fichiers');
+  const english = createRuntime('en');
+  await english.api.init();
+  assert.equal(english.api.plural(1, '$1 página', '$1 páginas'), '1 page');
+  assert.equal(english.api.plural(3, '$1 página', '$1 páginas'), '3 pages');
+});

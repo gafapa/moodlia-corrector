@@ -5,13 +5,19 @@ if (document.getElementById("mca-side-panel-host")) return;
 const MOODLE_ASSIGNMENT_PATH = '/mod/assign/';
 const MOODLE_GRADER_PATH = '/mod/assign/view.php';
 const PANEL_WIDTH = 420;
+// On wide screens the teacher can drag the panel's edge between these widths.
+const PANEL_MIN_WIDTH = 360;
+const PANEL_MAX_WIDTH = 560;
+const PANEL_WIDTH_STORAGE_KEY = 'mca.panelWidth';
+// Below 1280 px the panel covers Moodle instead of narrowing it; below 900 px it fills the screen.
+const PANEL_OVERLAY_QUERY = '(max-width: 1279px)';
 const FLOATING_BUTTON_ID = 'mca-floating-button-host';
 const PANEL_ID = 'mca-side-panel-host';
 const PAGE_STYLE_ID = 'mca-page-layout-style';
 const APP_INFO = {
   id: 'moodle-correction-assistant',
   name: 'MoodlIA Corrector',
-  version: '0.2.8',
+  version: '0.2.12',
 };
 const ICON_SVG = `
   <svg viewBox="0 0 128 128" aria-hidden="true" focusable="false">
@@ -88,6 +94,7 @@ const onlineSubmissionSelectors = ['.assignsubmission_onlinetext', '[class*="ass
 const studentAuthoredSelector = [...onlineSubmissionSelectors, '[class*="assignsubmission_comments"]', '.comment-area',
   '[data-region="submission-text"]', '.attempthistory'].join(', ');
 const isStudentAuthored = (element) => Boolean(element?.closest?.(studentAuthoredSelector));
+const findTeacherControl = (selector) => [...document.querySelectorAll(selector)].find(element => !isStudentAuthored(element)) || null;
 // Moodle's grader renders online text in summary mode: a visible summary
 // shortened to 140 characters and the complete text in a CSS-hidden
 // `.hidefull.full_assignsubmission_onlinetext_<id>` box. Read the complete box
@@ -95,16 +102,21 @@ const isStudentAuthored = (element) => Boolean(element?.closest?.(studentAuthore
 // A collapsed grading panel hides every container, so a second pass accepts
 // hidden containers rather than silently sending no online text.
 const getOnlineSubmissionContent = () => findOnlineSubmissionContent(true) || findOnlineSubmissionContent(false);
+const onlineWrapperSelector = '[class*="summary_assignsubmission_onlinetext_"], [class*="full_assignsubmission_onlinetext_"]';
 const findOnlineSubmissionContent = (requireVisible) => {
   for (const element of document.querySelectorAll(onlineSubmissionSelectors.join(', '))) {
     if (element.closest('.attempthistory') || requireVisible && !element.getClientRects().length) continue;
     if (!requireVisible && element.closest('[hidden], [aria-hidden="true"]')) continue;
+    // A student can write lookalike wrappers inside their text. Only the outer Moodle
+    // wrapper (and its full-text sibling) defines the submission boundary.
+    if (element.parentElement?.closest(onlineWrapperSelector)) continue;
     const full = element.matches('[class*="full_assignsubmission_onlinetext"]') ? element
-      : element.querySelector('[class*="full_assignsubmission_onlinetext"]');
+      : [...element.querySelectorAll('[class*="full_assignsubmission_onlinetext"]')]
+        .find(node => !node.parentElement?.closest(onlineWrapperSelector));
     if (full) return { root: full, complete: true };
     if (/\b(?:summary|full)_assignsubmission_onlinetext/.test(element.className)) {
-      const container = element.closest('.assignsubmission_onlinetext');
-      const sibling = container?.querySelector('[class*="full_assignsubmission_onlinetext"]');
+      const id = element.className.match(/\bsummary_assignsubmission_onlinetext_(\d+)\b/)?.[1];
+      const sibling = [...(element.parentElement?.children || [])].find(node => id && node.classList.contains(`full_assignsubmission_onlinetext_${id}`));
       if (sibling) return { root: sibling, complete: true };
     }
     if (getStructuredText(element, { layoutIndependent: !requireVisible }).trim() || element.querySelector('img[src]')) return { root: element, complete: !requireVisible };
@@ -117,6 +129,9 @@ const extractOnlineSubmissionImages = () => {
   let omitted = 0;
   const seen = new Set();
   const content = getOnlineSubmissionContent();
+  // Moodle's summary/full wrapper suffix is the assign_submission id used in file URLs.
+  // Without that server-rendered boundary, an image link cannot prove which submission owns it.
+  const submissionId = content?.root.className?.match(/\b(?:full|summary)_assignsubmission_onlinetext_(\d+)\b/)?.[1];
   for (const image of content?.root.querySelectorAll('img[src]') || []) {
     // The complete box is hidden by Moodle, so visibility only applies to inline content.
     if (image.closest('.expandsummaryicon') || image.classList.contains('icon')) continue;
@@ -126,7 +141,9 @@ const extractOnlineSubmissionImages = () => {
     try { url = new URL(image.getAttribute('src'), location.href); } catch { omitted++; continue; }
     // Only the online-text file area: other same-origin URLs could be files the
     // teacher can open but the student did not submit.
-    if (url.protocol !== 'https:' || url.origin !== location.origin || !isMoodleFileAreaUrl(url, 'assignsubmission_onlinetext')) { omitted++; continue; }
+    const filePath = /\/pluginfile\.php$/i.test(url.pathname) ? url.searchParams.get('file') || '' : url.pathname.replace(/^.*?\/pluginfile\.php/i, '');
+    if (!submissionId || url.protocol !== 'https:' || url.origin !== location.origin || !isMoodleFileAreaUrl(url, 'assignsubmission_onlinetext') ||
+        !new RegExp(`^/\\d+/assignsubmission_onlinetext/submission_onlinetext/${submissionId}/`, 'i').test(filePath)) { omitted++; continue; }
     url.hash = '';
     url.searchParams.delete('forcedownload');
     if (seen.has(url.href)) continue;
@@ -134,14 +151,14 @@ const extractOnlineSubmissionImages = () => {
     let originalName;
     try { originalName = decodeURIComponent(url.pathname.split('/').pop()); } catch { originalName = url.pathname.split('/').pop(); }
     files.push({ id: `online-image-${files.length + 1}`, name: `online-image-${files.length + 1}${getFileExtension(originalName)}`,
-      originalName, url: url.href, source: 'online-text-image' });
+      originalName, url: url.href, source: 'online-text-image', submissionId });
   }
   return { files, omitted };
 };
 
 const findFirstText = (selectors) => {
   for (const selector of selectors) {
-    const element = document.querySelector(selector);
+    const element = findTeacherControl(selector);
     const text = getVisibleText(element);
     if (text) {
       return text;
@@ -156,6 +173,7 @@ const getFieldRows = (root = document) => {
   ];
 
   return rows
+    .filter(row => !isStudentAuthored(row))
     .map((row) => {
       const cells = [...row.querySelectorAll('th, td, label, .fitemtitle, .felement')];
       if (cells.length < 2) {
@@ -324,6 +342,30 @@ const getAssignmentFileType = (extension) => ({
   '.mp4': MoodliaCorrectorI18n.t('Vídeo MP4'), '.mp3': MoodliaCorrectorI18n.t('Audio MP3'),
 }[extension] || (MoodliaCorrectorAttachmentSupport.isText({ name: `file${extension}` }) ? MoodliaCorrectorI18n.t('Archivo de texto') : extension ? MoodliaCorrectorI18n.message`Archivo ${extension.slice(1).toUpperCase()}` : MoodliaCorrectorI18n.t('Archivo enlazado')));
 
+// Links in the statement that are not files of this Moodle (web pages, a book on another site).
+// They are never downloaded or sent; the panel lists them so the teacher knows they were left out.
+const extractStatementLinks = (doc = document, pageUrl = location.href, files = []) => {
+  const fileUrls = new Set(files.map((file) => { try { const url = new URL(file.url); url.hash = ''; url.searchParams.delete('forcedownload'); return url.href; } catch { return ''; } }));
+  const seen = new Set();
+  const links = [];
+  for (const container of doc.querySelectorAll(assignmentDescriptionSelectors.join(', '))) {
+    if (isStudentAuthored(container)) continue;
+    for (const anchor of container.querySelectorAll('a[href]')) {
+      if (isStudentAuthored(anchor)) continue;
+      const url = resolveDocumentUrl(anchor.getAttribute('href'), pageUrl);
+      if (!url || !['http:', 'https:'].includes(url.protocol)) continue;
+      url.hash = '';
+      const key = new URL(url);
+      key.searchParams.delete('forcedownload');
+      if (fileUrls.has(key.href) || seen.has(key.href)) continue;
+      seen.add(key.href);
+      links.push({ url: url.href, label: getVisibleText(anchor).slice(0, 120) });
+      if (links.length >= 20) return links;
+    }
+  }
+  return links;
+};
+
 const extractAssignmentFiles = (doc = document, pageUrl = location.href) => {
   const seen = new Set();
   const files = [];
@@ -332,7 +374,9 @@ const extractAssignmentFiles = (doc = document, pageUrl = location.href) => {
     for (const element of container.querySelectorAll('a[href], img[src]')) {
       if (isStudentAuthored(element)) continue;
       const url = resolveDocumentUrl(element.getAttribute('href') || element.getAttribute('src'), pageUrl);
-      if (!url || !['http:', 'https:'].includes(url.protocol)) continue;
+      // Only files Moodle serves from this site can be downloaded with the teacher's session.
+      // Links to web pages, such as a book on another Moodle, are part of the statement text.
+      if (!url || url.protocol !== 'https:' || url.origin !== new URL(pageUrl).origin || !/\/pluginfile\.php(?:\/|$)/i.test(url.pathname)) continue;
       let name;
       try { name = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch { name = url.pathname.split('/').pop() || ''; }
       const extension = getFileExtension(name);
@@ -398,14 +442,20 @@ const extractDescriptionFromDocument = (doc) => {
 // fetched once and reused while the grader stays on that assignment. Failed
 // fetches are not kept, so the next extraction tries again.
 let assignmentDescriptionCache = null;
+let assignmentDescriptionPending = null;
 const fetchAssignmentDescription = async (descriptionLink) => {
   if (!descriptionLink?.url || !isSameOriginUrl(descriptionLink.url)) {
     return null;
   }
   // Callers number and mark the files, so each extraction gets its own copies.
-  const copy = ({ title, text, files }) => ({ ...descriptionLink, title, text, files: files.map(file => ({ ...file })) });
+  const copy = ({ title, text, files, links = [] }) => ({ ...descriptionLink, title, text, files: files.map(file => ({ ...file })), links: links.map(link => ({ ...link })) });
   if (assignmentDescriptionCache?.url === descriptionLink.url) return copy(assignmentDescriptionCache.result);
-  const result = await fetchAssignmentDescriptionPage(descriptionLink);
+  if (assignmentDescriptionPending?.url !== descriptionLink.url) {
+    assignmentDescriptionPending = { url: descriptionLink.url, promise: fetchAssignmentDescriptionPage(descriptionLink) };
+  }
+  const pending = assignmentDescriptionPending;
+  const result = await pending.promise;
+  if (assignmentDescriptionPending === pending) assignmentDescriptionPending = null;
   if (result.error) return result;
   assignmentDescriptionCache = { url: descriptionLink.url, result };
   return copy(result);
@@ -439,6 +489,7 @@ const fetchAssignmentDescriptionPage = async (descriptionLink) => {
       title,
       text: extractDescriptionFromDocument(doc),
       files: extractAssignmentFiles(doc, descriptionLink.url),
+      links: extractStatementLinks(doc, descriptionLink.url, extractAssignmentFiles(doc, descriptionLink.url)),
     };
   } catch (error) {
     return {
@@ -485,22 +536,24 @@ const getInstructionContext = () => {
 // grader URL carry the real user.
 const getGradedUserId = () => {
   for (const input of document.querySelectorAll('input[name^="_qf__mod_assign_grade_form_"]')) {
+    if (isStudentAuthored(input)) continue;
     const id = input.name.match(/_(\d+)$/)?.[1];
     if (id && id !== '0') return id;
   }
   const fromUrl = new URL(location.href).searchParams.get('userid');
   if (/^[1-9]\d*$/.test(fromUrl || '')) return fromUrl;
-  const fromInput = document.querySelector('input[name="userid"]')?.value || '';
+  const fromInput = findTeacherControl('input[name="userid"]')?.value || '';
   return /^[1-9]\d*$/.test(fromInput) ? fromInput : '';
 };
 
 // Moodle uses attempt -1 for "the latest attempt". Resolve it to the real
 // number, so a reopened attempt does not reuse the previous attempt's notes.
 const getGradedAttemptNumber = () => {
-  const candidates = [document.querySelector('input[name="attemptnumber"]')?.value, new URL(location.href).searchParams.get('attemptnumber')];
+  const candidates = [findTeacherControl('input[name="attemptnumber"]')?.value, new URL(location.href).searchParams.get('attemptnumber')];
   const explicit = candidates.find(value => /^\d+$/.test(value || ''));
   if (explicit) return explicit;
   const attempts = [...document.querySelectorAll('input[name="select-attemptnumber"]')]
+    .filter(input => !isStudentAuthored(input))
     .map(input => Number(input.value)).filter(Number.isInteger);
   return attempts.length ? String(Math.max(...attempts)) : '0';
 };
@@ -597,13 +650,13 @@ const ensureAssistantDomId = (element, prefix, index) => {
 };
 
 const getRubricRoot = () => {
-  const explicitRoot = document.querySelector('.gradingform_rubric, [data-grading-method="rubric"], #rubric-advancedgrading');
+  const explicitRoot = findTeacherControl('.gradingform_rubric, [data-grading-method="rubric"], #rubric-advancedgrading');
   if (explicitRoot) {
     return explicitRoot;
   }
 
   const criterion = [...document.querySelectorAll('[id^="advancedgrading-criteria-"]:not([id*="-levels-"])')]
-    .find((element) => !element.closest('.gradingform_guide'));
+    .find((element) => !isStudentAuthored(element) && !element.closest('.gradingform_guide'));
   return criterion?.closest('table, tbody, form, [data-region="grade"]') || null;
 };
 
@@ -613,6 +666,7 @@ const getRubricCriterionElements = (root = getRubricRoot()) => {
   }
 
   const isRealCriterion = (element) => {
+    if (isStudentAuthored(element)) return false;
     const text = getVisibleText(element);
     const hasCriterionDescription = Boolean(
       element.querySelector(':scope > .description, :scope > th, :scope > .criteriondescription, .criteriondescription'),
@@ -891,7 +945,7 @@ const extractRubric = () => {
 // <td class="remark"><textarea name="advancedgrading[criteria][12][remark]"/></td>
 // <td class="score"><input type="text" name="advancedgrading[criteria][12][score]"/><div>/10</div></td></tr>.
 // A locked or overridden grade renders "evaluate frozen" with no score input; review and view modes are read-only.
-const getGuideRoot = () => document.querySelector('.gradingform_guide, [data-grading-method="guide"]');
+const getGuideRoot = () => findTeacherControl('.gradingform_guide, [data-grading-method="guide"]');
 
 const isGuideFrozen = (element) => Boolean(element?.closest('.gradingform_guide.frozen, .gradingform_guide.review, .gradingform_guide.view'));
 
@@ -945,7 +999,7 @@ const findGuideCriterionElement = (criterionId) => getGuideCriterionElements().f
 // Scale grading renders <select name="grade"> with "-1" for "No grade" and one option per scale item.
 // A locked grade is frozen by Moodle into static text, so it has no select.
 const findGradeScaleSelect = () => [...document.querySelectorAll('select#id_grade, select[name="grade"]')]
-  .find((select) => !select.disabled) || null;
+  .find((select) => !isStudentAuthored(select) && !select.disabled) || null;
 
 const extractGradeScaleOptions = (select = findGradeScaleSelect()) => [...(select?.options || [])]
   .map((option) => ({ value: option.value, label: option.textContent.replace(/\s+/g, ' ').trim() }))
@@ -1072,6 +1126,10 @@ const extractAssignmentDataOnce = async () => {
     if (!assignmentFiles.some((existing) => existing.url === file.url)) assignmentFiles.push(file);
   }
   assignmentFiles.forEach((file, index) => { file.id = `assignment-file-${index + 1}`; });
+  const statementLinks = extractStatementLinks(document, location.href, assignmentFiles);
+  for (const link of linkedDescription?.links || []) {
+    if (statementLinks.length < 20 && !statementLinks.some((existing) => existing.url === link.url)) statementLinks.push(link);
+  }
   assertGradingContext(gradingContext);
 
   return {
@@ -1085,6 +1143,7 @@ const extractAssignmentDataOnce = async () => {
     linkedAssignmentDescription: linkedDescription,
     assignmentPrompt: linkedDescription?.text || inlinePrompt,
     assignmentFiles,
+    statementLinks,
     correctionMethod: correctionMethod.type,
     submissionStatus: getFieldRows(document).slice(0, 30),
     submissionFiles,
@@ -1118,7 +1177,7 @@ const findGradeInput = () => {
   for (const selector of ['#id_grade', 'input[name="grade"]', '[data-region="grade"] input[name*="grade" i]']) {
     // Marking guide score inputs ("advancedgrading[criteria][12][score]") are not the grade.
     const candidate = [...document.querySelectorAll(selector)].find((input) =>
-      ['text', 'number'].includes(input.type) && !input.disabled && !input.readOnly && !/^advancedgrading\[/i.test(input.name || ''));
+      !isStudentAuthored(input) && ['text', 'number'].includes(input.type) && !input.disabled && !input.readOnly && !/^advancedgrading\[/i.test(input.name || ''));
     if (candidate) return candidate;
   }
   return null;
@@ -1143,7 +1202,7 @@ const findCommentBox = () => {
   ];
 
   for (const selector of selectors) {
-    const element = document.querySelector(selector);
+    const element = findTeacherControl(selector);
     if (element) {
       return element;
     }
@@ -1654,7 +1713,10 @@ const { getExpectedMaxScore, getFinalComment, normalizeCorrectionResponse } = Mo
 const progressStatus = (progress = {}) => {
   const { current, total } = progress;
   switch (progress.stage) {
-    case 'plan': return MoodliaCorrectorI18n.message`Se enviarán ${Number(progress.pages) || 0} página(s), ${Number(progress.images) || 0} imagen(es) y unos ${Math.round(Number(progress.estimatedTokens) || 0).toLocaleString()} tokens en ${Number(progress.blocks) || 1} bloque(s).`;
+    case 'plan': {
+      const { plural } = MoodliaCorrectorI18n;
+      return MoodliaCorrectorI18n.message`Se enviarán ${plural(Number(progress.pages) || 0, '$1 página', '$1 páginas')}, ${plural(Number(progress.images) || 0, '$1 imagen', '$1 imágenes')} y unos ${Math.round(Number(progress.estimatedTokens) || 0).toLocaleString()} tokens en ${plural(Number(progress.blocks) || 1, '$1 bloque', '$1 bloques')}.`;
+    }
     case 'download': return MoodliaCorrectorI18n.message`Descargando archivos de Moodle (${current} de ${total})...`;
     case 'read': return MoodliaCorrectorI18n.message`Leyendo archivos (${current} de ${total})...`;
     case 'model': return MoodliaCorrectorI18n.t('Comprobando el modelo...');
@@ -1690,8 +1752,10 @@ const requestAiCorrectionFromPage = async (assignmentData, { onProgress } = {}) 
   }
 };
 
+let correctionCancelRequested = false;
 const cancelCorrectionFromPage = async () => {
   if (!activeCorrectionRequestId) return;
+  correctionCancelRequested = true;
   const response = await sendBackgroundMessage({ type: 'mca.cancelCorrection', requestId: activeCorrectionRequestId });
   if (!response?.ok) throw new Error(response?.error || MoodliaCorrectorI18n.t('No se ha podido cancelar.'));
 };
@@ -1930,15 +1994,36 @@ const createPanelStyles = () => {
       z-index: 2147483645;
       display: grid;
       grid-template-rows: auto 1fr auto;
-      width: min(${PANEL_WIDTH}px, 55vw);
+      width: clamp(${PANEL_MIN_WIDTH}px, var(--mca-panel-size, ${PANEL_WIDTH}px), ${PANEL_MAX_WIDTH}px);
       max-width: 100vw;
+      box-sizing: border-box;
       height: 100vh;
+      height: 100dvh;
       background: var(--mca-ground);
       border-left: 1px solid #d5dbe3;
       transform: translateX(100%);
       transition: transform 180ms ease;
     }
     .panel[data-open="true"] { transform: none; }
+
+    /* Screen sizes. Wide screens: the panel sits beside Moodle and its left edge can be
+       dragged. Medium screens: it opens over Moodle with a dimmed backdrop, so Moodle keeps
+       its width. Narrow screens: it fills the screen and "Ver Moodle" returns to the form. */
+    .resize-handle { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 3; width: 8px; cursor: col-resize; touch-action: none; }
+    .resize-handle:hover, .resize-handle:focus-visible { background: rgba(31, 79, 160, 0.25); outline: none; }
+    .panel-scrim { display: none; position: fixed; inset: 0; z-index: 2147483644; background: rgba(23, 32, 51, 0.35); }
+    .panel-tools .sheet-back { display: none; }
+    @media (max-width: 1279px) {
+      .panel { width: min(${PANEL_WIDTH}px, 100vw); box-shadow: -16px 0 40px rgba(20, 33, 61, 0.2); }
+      .panel[data-open="true"] + .panel-scrim { display: block; }
+      .resize-handle { display: none; }
+    }
+    @media (max-width: 899px) {
+      .panel { width: 100vw; border-left: 0; }
+      .panel-scrim, .panel[data-open="true"] + .panel-scrim { display: none; }
+      .panel-tools .sheet-back { display: inline-flex; min-height: 36px; padding: 0 12px; }
+      .panel-tools .close-button { display: none; }
+    }
 
     /* Header: product, tools, the graded student and the AI in use. */
     .header {
@@ -2017,6 +2102,16 @@ const createPanelStyles = () => {
     .ai-chip[data-state="ok"] .ai-dot { background: var(--mca-ok); }
     .ai-chip[data-state="warn"] { background: var(--mca-warn-soft); border-color: #f1d9ae; color: var(--mca-warn-ink); }
     .ai-chip[data-state="warn"] .ai-dot { background: var(--mca-warn); }
+    .auto-badge { flex: none; display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; background: var(--mca-warn-soft); color: var(--mca-warn-ink); font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+    /* An error is shown at the top of the content, with what to do next. */
+    .panel-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; margin: 0 0 8px; padding: 12px; border: 1px solid #f3c1bb; border-radius: 10px; background: #fdecea; color: #8a1c13; }
+    .panel-alert-icon svg { width: 20px; height: 20px; }
+    .panel-alert-title { margin: 0; font-weight: 700; }
+    .panel-alert-message { margin: 2px 0 0; color: #5c140d; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .panel-alert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .panel-alert-actions .action-button { min-height: 36px; }
+    .panel-alert .icon-button { width: 32px; height: 32px; margin: -6px -6px 0 0; color: #8a1c13; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     /* Content: three collapsible steps, then the technical panes. An open criteria or
@@ -2113,6 +2208,8 @@ const createPanelStyles = () => {
     .scope-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mca-accent); }
     .scope-tabs button[data-filled="true"] .scope-dot { display: inline-block; }
     .scope-panel { flex: 1 0 auto; display: flex; flex-direction: column; gap: 6px; }
+    .scope-legend { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--mca-muted); font-size: 12px; }
+    .scope-legend .scope-dot { display: inline-block; }
     .instruction-fields textarea {
       flex: 1 0 auto;
       min-height: 72px;
@@ -2127,31 +2224,76 @@ const createPanelStyles = () => {
     }
 
     /* Progress while a correction runs. */
-    .progress-card { gap: 14px; }
-    .progress-eyebrow { margin: 0; color: var(--mca-accent); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-    .progress-card h3 { margin: 0; font-size: 18px; font-weight: 700; }
-    .progress-bar { height: 8px; border-radius: 999px; background: #e6ebf2; overflow: hidden; }
-    .progress-bar > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--mca-accent); transition: width 240ms ease; }
-    .progress-steps { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-    .progress-steps li { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; }
-    .step-dot {
-      flex-shrink: 0;
-      width: 22px;
-      height: 22px;
-      box-sizing: border-box;
-      border: 2px solid #b7c2d0;
-      border-radius: 50%;
+    .progress-card { gap: 12px; padding: 14px; }
+    .progress-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .progress-heading { display: grid; gap: 2px; min-width: 0; }
+    .progress-eyebrow { margin: 0; color: var(--mca-accent); font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .progress-card h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+    .progress-sub { margin: 0; color: var(--mca-muted); font-size: 12px; overflow-wrap: anywhere; }
+    .progress-sub:empty { display: none; }
+    .progress-clock { display: grid; justify-items: end; flex: none; margin: 0; color: var(--mca-muted); font-size: 11px; }
+    .progress-clock [data-progress-elapsed] { color: var(--mca-ink); font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    .progress-track { display: grid; gap: 6px; }
+    .progress-segments { display: grid; gap: 3px; }
+    .progress-segment { position: relative; height: 8px; overflow: hidden; background: #e6ebf2; }
+    .progress-segment:first-child { border-radius: 4px 0 0 4px; }
+    .progress-segment:last-child { border-radius: 0 4px 4px 0; }
+    .progress-segment:only-child { border-radius: 4px; }
+    .progress-segment > span { display: block; width: 0; height: 100%; background: var(--mca-accent); transition: width 400ms ease; }
+    .progress-segment[data-state="done"] > span { width: 100%; }
+    .progress-segment[data-state="writing"] { background: #dbe4f3; }
+    .progress-segment[data-state="writing"] > span { background: repeating-linear-gradient(135deg, var(--mca-accent) 0 6px, #3a69bd 6px 12px); }
+    .progress-segment[data-state="reading"], .progress-segment[data-state="preparing"] { background: #dbe4f3; }
+    .progress-segment[data-state="reading"]::after, .progress-segment[data-state="preparing"]::after {
+      content: ""; position: absolute; inset: 0 auto 0 0; width: 40%;
+      background: linear-gradient(90deg, rgba(31, 79, 160, 0), rgba(31, 79, 160, 0.55), rgba(31, 79, 160, 0));
+      animation: mca-sweep 1.6s ease-in-out infinite;
     }
-    .progress-steps li[data-state="active"] .step-dot { border: 3px solid var(--mca-accent); }
-    .progress-steps li[data-state="done"] .step-dot {
-      border: 0;
-      background: var(--mca-ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 13px no-repeat;
+    @keyframes mca-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @keyframes mca-pulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(31, 79, 160, 0.18); } 50% { box-shadow: 0 0 0 6px rgba(31, 79, 160, 0.06); } }
+    .progress-labels { display: grid; gap: 3px; color: var(--mca-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .progress-labels span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .progress-labels strong { color: var(--mca-ink); font-weight: 600; }
+    .progress-labels [data-state="active"] strong { color: var(--mca-accent); }
+    .progress-labels [data-state="pending"] strong { color: var(--mca-muted); font-weight: 500; }
+    .progress-phases { display: flex; flex-wrap: wrap; gap: 6px; }
+    .progress-phase { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border: 1px solid var(--mca-line); border-radius: 999px; background: var(--mca-tile); color: var(--mca-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .progress-phase .phase-mark { width: 8px; height: 8px; border-radius: 50%; background: #b7c2d0; }
+    .progress-phase[data-state="active"] { border-color: #c9d6ec; background: var(--mca-accent-soft); color: var(--mca-accent-strong); font-weight: 600; }
+    .progress-phase[data-state="active"] .phase-mark { background: var(--mca-accent); animation: mca-pulse 1.4s ease-in-out infinite; }
+    .progress-phase[data-state="done"] .phase-mark { background: var(--mca-ok); }
+    .progress-phase[data-state="pending"] { border-style: dashed; background: transparent; }
+    .progress-waiting, .progress-speed { display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: var(--mca-tile); }
+    .progress-waiting p { margin: 0; line-height: 1.5; }
+    .progress-compare { display: grid; gap: 4px; }
+    .progress-compare p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; color: var(--mca-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .progress-compare-track { height: 6px; border-radius: 999px; background: #e6ebf2; overflow: hidden; }
+    .progress-compare-track > span { display: block; height: 100%; border-radius: inherit; background: #8fa9d6; transition: width 400ms ease; }
+    .progress-speed { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+    .progress-speed p, .progress-tiles p { display: grid; gap: 2px; margin: 0; }
+    .progress-speed svg { width: 150px; max-width: 100%; height: 46px; }
+    .progress-label { color: var(--mca-muted); font-size: 11px; font-weight: 600; }
+    .progress-speed .progress-label { text-transform: uppercase; letter-spacing: 0.04em; }
+    .progress-big { font-size: 28px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .progress-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .progress-unit { color: var(--mca-muted); font-size: 12px; font-weight: 500; }
+    .progress-note { color: var(--mca-muted); font-size: 11px; }
+    .progress-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .progress-tiles p { padding: 10px 12px; border: 1px solid var(--mca-line); border-radius: 10px; }
+    .progress-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0; padding-top: 10px; border-top: 1px solid #edf0f5; color: var(--mca-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .progress-foot strong { color: var(--mca-ink); }
+    .progress-foot:has(> :empty + :empty) { display: none; }
+    .progress-hint { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--mca-tile); color: var(--mca-muted); font-size: 12px; }
+    .progress-hint[data-slow="true"] { background: var(--mca-warn-soft); color: var(--mca-warn-ink); }
+    @media (prefers-reduced-motion: reduce) {
+      .progress-segment::after, .progress-phase .phase-mark { animation: none !important; }
     }
-    .step-text { display: grid; gap: 2px; }
-    .step-title { color: var(--mca-muted); font-weight: 500; font-size: 14px; }
-    .progress-steps li[data-state="active"] .step-title { color: var(--mca-accent); font-weight: 600; }
-    .progress-steps li[data-state="done"] .step-title { color: var(--mca-ink); font-weight: 600; }
-    .step-detail { color: var(--mca-muted); font-size: 12px; overflow-wrap: anywhere; }
+    /* The summary of a finished correction, above the result. */
+    .result-run { border: 1px solid #cbe7d5; border-radius: 10px; background: #f3faf5; }
+    .result-run > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; color: var(--mca-ok-ink); font-size: 12px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+    .result-run > summary::-webkit-details-marker { display: none; }
+    .result-run > summary svg { flex: none; width: 16px; height: 16px; }
+    .result-run ol { display: grid; gap: 6px; margin: 0; padding: 0 12px 12px 34px; color: var(--mca-ink); font-size: 12px; font-variant-numeric: tabular-nums; white-space: normal; }
 
     /* Result. */
     [data-result] { display: grid; gap: 10px; overflow-wrap: anywhere; color: #2d3748; }
@@ -2160,6 +2302,7 @@ const createPanelStyles = () => {
     .result-feedback { font-size: 13px; line-height: 1.55; }
     .result-criterion { padding: 10px 12px; border-radius: 8px; background: var(--mca-tile); font-size: 12px; color: var(--mca-muted); }
     .result-criterion strong { color: var(--mca-ink); font-size: 13px; }
+    .result-level { display: block; margin-top: 4px; color: var(--mca-accent-strong); font-weight: 600; }
     .result-warning { padding: 10px 12px; border-radius: 8px; background: var(--mca-warn-soft); color: var(--mca-warn-ink); }
     .result-warning-title { margin: 0 0 4px; font-weight: 600; }
     .result-warning ul { margin: 0; padding-left: 18px; white-space: normal; }
@@ -2212,6 +2355,11 @@ const createPanelStyles = () => {
       color: var(--mca-ink);
     }
     .runtime-cost { margin: 0; color: var(--mca-muted); font-size: 12px; overflow-wrap: anywhere; }
+    .runtime-capability { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; color: var(--mca-muted); font-size: 12px; }
+    .capability-chip { padding: 1px 8px; border-radius: 999px; font-weight: 700; }
+    .runtime-capability[data-vision="true"] .capability-chip { background: var(--mca-ok-soft); color: var(--mca-ok-ink); }
+    .runtime-capability[data-vision="false"] .capability-chip { background: var(--mca-warn-soft); color: var(--mca-warn-ink); }
+    .auto-correct-setting { gap: 6px; }
     .runtime-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
     .action-button {
@@ -2248,6 +2396,9 @@ const createPanelStyles = () => {
       overflow-wrap: anywhere;
     }
     .diagnostic-entry { padding-bottom: 5px; border-bottom: 1px solid #edf0f5; }
+    .diagnostics-summary { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--mca-line); border-radius: 8px; background: #fff; font-size: 12px; }
+    .diagnostics-summary p { margin: 0; font-weight: 600; }
+    .diagnostics-summary ol { display: grid; gap: 4px; margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
     .detected-list { display: grid; gap: 0; margin: 0; padding: 4px 14px; border: 1px solid var(--mca-line); border-radius: 12px; background: #fff; }
     .detected-list div { display: grid; grid-template-columns: 130px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid #edf0f5; }
     .detected-list div:last-child { border-bottom: 0; }
@@ -2307,11 +2458,27 @@ const createPanelStyles = () => {
       border-top: 1px solid var(--mca-line);
     }
     .footer-status { margin: 0; color: #365075; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-    .footer-actions { display: flex; align-items: center; gap: 10px; }
+    .footer-status:empty { display: none; }
+    .footer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; }
     .footer-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; color: #2d3748; font-size: 12px; cursor: pointer; }
     .footer-toggle input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--mca-accent); }
     .footer .action-button { flex: none; min-height: 40px; padding: 0 16px; font-size: 13.5px; white-space: nowrap; }
-    .footer-note { margin: 0; color: var(--mca-muted); font-size: 11.5px; }
+    .footer-note { flex: 1 1 160px; min-width: 0; margin: 0; color: var(--mca-muted); font-size: 11.5px; }
+
+    /* Short screens (a laptop at 768 px): tighter header, cards and footer. */
+    @media (max-height: 800px) {
+      .header { gap: 4px; padding-block: 6px; }
+      .panel-context { display: flex; align-items: baseline; gap: 8px; }
+      .context-student { flex: none; max-width: 60%; }
+      .context-assignment { order: 2; flex: 1 1 0; min-width: 0; }
+      .content { padding: 8px; }
+      .workflow { gap: 6px; }
+      .card > summary { min-height: 36px; }
+      .instruction-fields textarea { min-height: 56px; }
+      .progress-card { gap: 10px; }
+      .progress-steps li { padding: 4px 0; }
+      .footer { gap: 4px; padding: 8px 12px; }
+    }
   `;
   return style;
 };
@@ -2324,14 +2491,14 @@ const ensurePageLayoutStyle = () => {
   const style = document.createElement('style');
   style.id = PAGE_STYLE_ID;
   style.textContent = `
+    @media (min-width: 1280px) {
     html.mca-panel-open {
-      --mca-panel-width: min(${PANEL_WIDTH}px, 55vw);
       overflow-x: hidden !important;
     }
 
     html.mca-panel-open body {
-      width: calc(100% - var(--mca-panel-width)) !important;
-      max-width: calc(100% - var(--mca-panel-width)) !important;
+      width: calc(100% - var(--mca-panel-width, ${PANEL_WIDTH}px)) !important;
+      max-width: calc(100% - var(--mca-panel-width, ${PANEL_WIDTH}px)) !important;
       min-width: 0 !important;
       min-height: 100vh;
       box-sizing: border-box !important;
@@ -2346,6 +2513,7 @@ const ensurePageLayoutStyle = () => {
     html.mca-panel-open .drawer-toggles,
     html.mca-panel-open [data-region="drawer"] {
       max-width: 100% !important;
+    }
     }
   `;
   document.documentElement.appendChild(style);
@@ -2394,6 +2562,42 @@ const renderCorrectionResult = (correction) => {
     return;
   }
   setCardLayout('result');
+  // What the correction took: one line, and the detail of each model call when opened.
+  const run = correction.runSummary;
+  if (run?.calls?.length) {
+    const { message, plural } = MoodliaCorrectorI18n;
+    const sent = run.calls.reduce((sum, call) => sum + (Number(call.sent) || 0), 0);
+    const received = run.calls.reduce((sum, call) => sum + (Number(call.received) || 0), 0);
+    const writeMs = run.calls.reduce((sum, call) => sum + (Number(call.writeMs) || 0), 0);
+    const details = document.createElement('details');
+    details.className = 'result-run';
+    details.dataset.resultRun = 'true';
+    const summary = document.createElement('summary');
+    summary.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+    const line = document.createElement('span');
+    line.textContent = [
+      message`Hecho en ${formatDuration(run.totalMs)}`,
+      plural(run.calls.length, '$1 llamada', '$1 llamadas'),
+      message`${formatCount(sent)} tokens enviados`,
+      message`${formatCount(received)} recibidos`,
+      ...(writeMs > 0 && received ? [message`${formatSpeed(received * 1000 / writeMs)} tokens/s`] : []),
+    ].join(' · ');
+    summary.appendChild(line);
+    const list = document.createElement('ol');
+    for (const call of run.calls) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = call.label;
+      const parts = [` · ${formatDuration(call.durationMs)}`];
+      if (Number.isFinite(call.readMs) && Number.isFinite(call.writeMs)) parts.push(` — ${message`leyó ${formatDuration(call.readMs)}, escribió ${formatDuration(call.writeMs)}`}`);
+      parts.push(` · ${formatCount(call.sent)} → ${formatCount(call.received)}`);
+      if (Number.isFinite(call.speed)) parts.push(` · ${message`${formatSpeed(call.speed)} tokens/s`}`);
+      item.append(name, parts.join(''));
+      list.appendChild(item);
+    }
+    details.append(summary, list);
+    container.appendChild(details);
+  }
   if (typeof parsed.score === 'number') {
     const score = document.createElement('p');
     score.className = 'result-score';
@@ -2441,18 +2645,36 @@ const renderCorrectionResult = (correction) => {
   feedback.textContent = getFinalComment(parsed) || MoodliaCorrectorI18n.t('Sin comentario final.');
   container.appendChild(feedback);
   // Criterion name in bold, then its comment; the text reads "name: comment" as before.
-  const appendCriterion = (name, text) => {
+  const appendCriterion = (name, text, levelText = '') => {
     const paragraph = document.createElement('p');
     paragraph.className = 'result-criterion';
     const title = document.createElement('strong');
     title.textContent = name;
     paragraph.append(title, `: ${text}`);
+    // The level chosen in the rubric and its points, so the teacher can check it here.
+    if (levelText) {
+      const level = document.createElement('span');
+      level.className = 'result-level';
+      level.textContent = levelText;
+      paragraph.appendChild(level);
+    }
     container.appendChild(paragraph);
+  };
+  const describeLevel = (rubricCriterion, selection) => {
+    const levels = rubricCriterion?.levels || [];
+    const position = levels.findIndex((level, index) => (level.index ?? index) === selection?.levelIndex);
+    if (position < 0) return '';
+    const level = levels[position];
+    const score = Number(level.score);
+    const parts = [MoodliaCorrectorI18n.message`Nivel ${position + 1} de ${levels.length}`];
+    if (level.score !== null && level.score !== undefined && Number.isFinite(score)) parts.push(MoodliaCorrectorI18n.plural(score, '$1 punto', '$1 puntos'));
+    const text = String(level.text || '').trim();
+    return `${parts.join(' · ')}${text ? ` — ${text.length > 160 ? `${text.slice(0, 157)}...` : text}` : ''}`;
   };
   for (const [index, criterion] of (parsed.rubricSelections || []).entries()) {
     // Match by identity: selections can arrive in a different order than the rubric.
     const rubricCriterion = currentAssignmentData?.rubric?.find(item => item.id === criterion.criterionId);
-    appendCriterion(rubricCriterion?.description || MoodliaCorrectorI18n.message`Criterio ${index + 1}`, criterion.criterionFeedback || '');
+    appendCriterion(rubricCriterion?.description || MoodliaCorrectorI18n.message`Criterio ${index + 1}`, criterion.criterionFeedback || '', describeLevel(rubricCriterion, criterion));
   }
   for (const [index, entry] of guideScores.entries()) {
     const criterion = guideCriteria[index];
@@ -2462,7 +2684,7 @@ const renderCorrectionResult = (correction) => {
   if (Number(correction.pseudonymized?.replacements) > 0) {
     const note = document.createElement('p');
     note.className = 'result-note';
-    note.textContent = MoodliaCorrectorI18n.message`El nombre del alumno/a se ha sustituido en lo enviado a la IA (${Number(correction.pseudonymized.replacements)} apariciones).`;
+    note.textContent = MoodliaCorrectorI18n.message`El nombre del alumno/a se ha sustituido en lo enviado a la IA (${MoodliaCorrectorI18n.plural(Number(correction.pseudonymized.replacements), '$1 aparición', '$1 apariciones')}).`;
     container.appendChild(note);
   }
 };
@@ -2482,6 +2704,7 @@ const PANEL_ICONS = {
   add: '<path d="M12 5v14M5 12h14"/>',
   spark: '<path d="m12 3 1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
 };
 const panelIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PANEL_ICONS[name]}</svg>`;
 const CRITERIA_SCOPES = ['course', 'assignment', 'case'];
@@ -2520,6 +2743,13 @@ const updateCriteriaTabs = () => {
     const field = panel.querySelector(`[data-scope-panel="${tab.dataset.scopeTab}"] textarea`);
     tab.dataset.filled = String(Boolean(field?.value.trim()));
   }
+  // The dot on a tab means that scope holds saved criteria; say so once any dot shows.
+  const filled = [...panel.querySelectorAll('[data-scope-tab]')].filter((tab) => tab.dataset.filled === 'true');
+  panel.querySelector('[data-scope-legend]').hidden = filled.length === 0;
+  for (const tab of panel.querySelectorAll('[data-scope-tab]')) {
+    if (tab.dataset.filled === 'true') tab.setAttribute('aria-describedby', 'mca-scope-legend');
+    else tab.removeAttribute('aria-describedby');
+  }
 };
 
 const setPanelContext = (assignmentData) => {
@@ -2548,38 +2778,296 @@ const setCardLayout = (layout) => {
   card('result').open = layout !== 'start';
 };
 
-// Correction progress: four stages fed by the service worker's progress events.
-const PROGRESS_STEPS = ['read', 'review', 'grade', 'apply'];
-const PROGRESS_STAGE_STEP = { download: 'read', read: 'read', plan: 'review', model: 'review', review: 'review', grade: 'grade', repair: 'grade' };
+// Correction progress. Before the model calls: downloading and reading the files. Then one
+// segment per model call (each evidence block, then the final grade), with the reading phase
+// (the model reads the request and writes nothing) and the writing phase (tokens arrive) of the
+// call in progress, its live speed, the tokens sent and received, and an approximate time left.
+// Local models can take minutes per call, so the teacher always sees that the work is moving.
+const PROGRESS_KIND_BY_REQUEST = { 'evidence-review': 'review', correction: 'correction', 'evidence-notes-condense': 'condense', 'schema-repair': 'repair' };
+const PROGRESS_TITLES = { review: 'Revisando las evidencias', correction: 'Redactando la nota y el comentario', condense: 'Resumiendo las notas', repair: 'Completando la respuesta' };
+// Expected answer sizes for the time estimate: block notes are asked for in at most 3,000
+// characters; the grade grows with the number of criteria to comment on.
+const PROGRESS_SAMPLE_LIMIT = 40;
+const READ_RATE_STORAGE_KEY = 'mca.readRate';
+let progressTimer = null;
+let progressStartedAt = 0;
+let progressStatusText = '';
+let progressRun = null;
+const formatDuration = (milliseconds) => {
+  const seconds = Math.max(0, Math.round(Number(milliseconds) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+const formatCount = (value) => Math.round(Number(value) || 0).toLocaleString(MoodliaCorrectorI18n.locale.replace('_', '-'));
+const formatSpeed = (value) => Number(value).toLocaleString(MoodliaCorrectorI18n.locale.replace('_', '-'), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const isLocalAiProvider = () => MoodliaCorrectorAiProviders[aiRuntimeStatus?.appConfig?.provider]?.allowHttp === true;
+const expectedOutputTokens = (kind) => {
+  if (kind === 'review') return 900;
+  if (kind === 'condense') return 700;
+  const criteria = (currentAssignmentData?.rubric?.length || 0) + (currentAssignmentData?.gradingGuide?.length || 0);
+  return Math.min(2500, 250 + 120 * Math.max(1, criteria));
+};
+const segmentLabel = (segment, run) => {
+  const { t, message } = MoodliaCorrectorI18n;
+  if (segment.kind === 'review') return segment.extra ? t('Revisión extra') : message`Bloque ${segment.block}`;
+  if (segment.kind === 'correction') return run.blocks > 1 ? t('Nota final') : t('Corrección');
+  return t(segment.kind === 'condense' ? 'Resumen de notas' : 'Reparación');
+};
+// The footer status keeps counting seconds even while no event arrives during a long model call.
+const refreshProgressStatus = () => {
+  if (progressStatusText) setPanelStatus(`${progressStatusText} (${Math.round((Date.now() - progressStartedAt) / 1000)} s)`);
+};
+const activeSegment = () => (progressRun ? progressRun.segments[progressRun.active] : null);
+const expectedReadMs = (segment) => {
+  const rate = progressRun?.readRate;
+  return rate && segment?.sent ? rate * segment.sent : null;
+};
+const estimateRemainingMs = () => {
+  const run = progressRun;
+  const segment = activeSegment();
+  if (!run || !segment) return null;
+  const done = run.segments.filter(item => item.state === 'done');
+  const speeds = [...done.map(item => item.speed), segment.speed].filter(value => Number.isFinite(value) && value > 0);
+  const speed = speeds.length ? speeds.reduce((sum, value) => sum + value, 0) / speeds.length : null;
+  let current = null;
+  if (segment.firstTokenAt && speed) current = Math.max(0, expectedOutputTokens(segment.kind) - segment.received) / speed * 1000;
+  else if (!segment.firstTokenAt && speed && expectedReadMs(segment)) {
+    current = Math.max(0, expectedReadMs(segment) - (Date.now() - segment.startedAt)) + expectedOutputTokens(segment.kind) / speed * 1000;
+  }
+  if (current === null) return null;
+  const pending = run.segments.filter(item => item.state === 'pending');
+  const average = done.length ? done.reduce((sum, item) => sum + item.durationMs, 0) / done.length
+    : (Date.now() - segment.startedAt) + current;
+  return current + pending.length * average;
+};
+const renderSparkline = (container, samples) => {
+  const speeds = [];
+  for (let index = 1; index < samples.length; index++) {
+    const elapsed = samples[index].time - samples[index - 1].time;
+    if (elapsed > 0) speeds.push((samples[index].received - samples[index - 1].received) * 1000 / elapsed);
+  }
+  const svg = container.querySelector('svg');
+  svg.replaceChildren();
+  if (speeds.length < 2) { svg.removeAttribute('aria-label'); return; }
+  const width = 150;
+  const height = 46;
+  const max = Math.max(...speeds, 1);
+  const min = Math.min(...speeds);
+  const points = speeds.map((value, index) => `${Math.round(index * (width - 4) / (speeds.length - 1)) + 2},${Math.round(height - 4 - (value / max) * (height - 10))}`);
+  const namespace = 'http://www.w3.org/2000/svg';
+  const base = document.createElementNS(namespace, 'line');
+  for (const [name, value] of Object.entries({ x1: 0, y1: height - 1, x2: width, y2: height - 1, stroke: '#e1e6ed' })) base.setAttribute(name, value);
+  const line = document.createElementNS(namespace, 'polyline');
+  for (const [name, value] of Object.entries({ points: points.join(' '), fill: 'none', stroke: '#1f4fa0', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })) line.setAttribute(name, value);
+  const [lastX, lastY] = points.at(-1).split(',');
+  const dot = document.createElementNS(namespace, 'circle');
+  for (const [name, value] of Object.entries({ cx: lastX, cy: lastY, r: 3, fill: '#1f4fa0' })) dot.setAttribute(name, value);
+  svg.append(base, line, dot);
+  svg.setAttribute('aria-label', MoodliaCorrectorI18n.message`Velocidad reciente: entre ${formatSpeed(min)} y ${formatSpeed(max)} tokens/s`);
+};
+const renderProgress = () => {
+  const run = progressRun;
+  if (!run) return;
+  const { t, message, plural } = MoodliaCorrectorI18n;
+  const card = getPanelElements().panel.querySelector('[data-progress]');
+  const field = (name) => card.querySelector(`[data-progress-${name}]`);
+  const segment = activeSegment();
+  const now = Date.now();
+  field('elapsed').textContent = formatDuration(now - progressStartedAt);
+  field('eyebrow').textContent = segment ? message`Corrigiendo · llamada ${run.active + 1} de ${run.segments.length}` : t('Corrigiendo');
+  field('title').textContent = t(run.phase === 'apply' ? 'Rellenando el formulario de Moodle' : segment ? PROGRESS_TITLES[segment.kind] : 'Preparando los archivos');
+  let sub = run.prepareText;
+  if (run.phase === 'apply') sub = '';
+  else if (segment) {
+    const images = segment.images ? ` · ${plural(segment.images, '$1 imagen', '$1 imágenes')}` : '';
+    sub = segment.kind === 'review' && !segment.extra ? `${message`Bloque ${segment.block} de ${run.blocks}`}${images}`
+      : segment.kind === 'correction' && run.blocks > 1 ? t('A partir de las notas de cada bloque') : images.replace(/^ · /, '');
+  }
+  field('sub').textContent = sub;
+
+  // One segment per model call; before the plan, one track for preparing the files.
+  const bar = field('bar');
+  const labels = field('labels');
+  const segments = run.segments.length ? run.segments : [{ state: run.phase === 'apply' ? 'done' : 'preparing' }];
+  if (bar.children.length !== segments.length) {
+    bar.replaceChildren(...segments.map(() => { const item = document.createElement('span'); item.className = 'progress-segment'; item.append(document.createElement('span')); return item; }));
+    bar.style.gridTemplateColumns = `repeat(${segments.length}, minmax(0, 1fr))`;
+  }
+  segments.forEach((item, index) => {
+    const element = bar.children[index];
+    element.dataset.state = item.state === 'active' ? (item.firstTokenAt ? 'writing' : 'reading') : item.state;
+    const fraction = item.state === 'done' ? 1 : item.state === 'active' && item.firstTokenAt ? Math.min(0.95, item.received / expectedOutputTokens(item.kind)) : 0;
+    element.firstChild.style.width = `${Math.round(fraction * 100)}%`;
+  });
+  const completed = run.segments.filter(item => item.state === 'done').length;
+  bar.setAttribute('aria-valuenow', String(run.segments.length ? Math.round(completed * 100 / run.segments.length) : 0));
+  bar.setAttribute('aria-valuetext', segment ? message`Llamada ${run.active + 1} de ${run.segments.length}` : t('Preparando los archivos'));
+  // Labels under the segments while they fit; with many blocks the eyebrow already counts them.
+  labels.hidden = !run.segments.length || run.segments.length > 4;
+  if (!labels.hidden) {
+    labels.style.gridTemplateColumns = bar.style.gridTemplateColumns;
+    labels.replaceChildren(...run.segments.map((item) => {
+      const label = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = segmentLabel(item, run);
+      label.dataset.state = item.state;
+      label.append(name, item.state === 'done' ? ` · ${formatDuration(item.durationMs)}` : item.state === 'active' ? ` · ${t('en curso')}` : '');
+      return label;
+    }));
+  }
+
+  // The call in progress: reading the request, then writing.
+  const phases = field('phases');
+  phases.hidden = !segment;
+  if (segment) {
+    const reading = phases.querySelector('[data-phase="read"]');
+    const writing = phases.querySelector('[data-phase="write"]');
+    const readMs = (segment.firstTokenAt || now) - segment.startedAt;
+    reading.dataset.state = segment.firstTokenAt ? 'done' : 'active';
+    reading.lastChild.textContent = segment.firstTokenAt ? message`Leyó la petición · ${formatDuration(readMs)}` : message`Leyendo la petición · ${formatDuration(readMs)}`;
+    writing.dataset.state = segment.firstTokenAt ? 'active' : 'pending';
+    writing.lastChild.textContent = segment.firstTokenAt ? message`Escribiendo · ${formatDuration(now - segment.firstTokenAt)}` : t('Escribir');
+  }
+  const waiting = field('waiting');
+  waiting.hidden = !segment || Boolean(segment.firstTokenAt);
+  let slow = false;
+  if (!waiting.hidden) {
+    field('waiting-text').textContent = segment.images
+      ? message`El modelo está leyendo ~${formatCount(segment.sent)} tokens y ${plural(segment.images, '$1 imagen', '$1 imágenes')}. No escribe nada hasta terminar de leer.`
+      : message`El modelo está leyendo ~${formatCount(segment.sent)} tokens. No escribe nada hasta terminar de leer.`;
+    const expected = expectedReadMs(segment);
+    const waited = now - segment.startedAt;
+    const compare = field('compare');
+    compare.hidden = !expected;
+    if (expected) {
+      field('compare-now').textContent = message`Espera ${formatDuration(waited)}`;
+      field('compare-usual').textContent = message`Lo habitual con este modelo: ~${formatDuration(expected)}`;
+      field('compare-fill').style.width = `${Math.min(100, Math.round(waited * 100 / expected))}%`;
+      slow = waited > expected * 2 && waited > 20_000;
+    }
+  }
+  const speed = field('speed');
+  speed.hidden = !segment?.firstTokenAt;
+  if (!speed.hidden) {
+    field('speed-value').textContent = Number.isFinite(segment.speed) ? formatSpeed(segment.speed) : '…';
+    renderSparkline(speed, segment.samples);
+  }
+  const tiles = field('tiles');
+  tiles.hidden = !segment;
+  if (segment) {
+    field('received').textContent = segment.received ? formatCount(segment.received) : '—';
+    // No unit next to the dash before the first token.
+    field('received').nextElementSibling.hidden = !segment.received;
+    field('received-note').textContent = segment.received ? t('en esta llamada') : t('aún nada');
+    field('sent').textContent = `~${formatCount(segment.sent)}`;
+    field('sent-note').textContent = segment.images ? plural(segment.images, '$1 imagen', '$1 imágenes') : t('solo texto');
+  }
+  const remaining = estimateRemainingMs();
+  field('remaining').textContent = remaining === null ? ''
+    : remaining < 60_000 ? t('Queda menos de 1 min (aproximado)') : message`Quedan ~${Math.ceil(remaining / 60_000)} min (aproximado)`;
+  const totals = run.segments.reduce((sum, item) => ({ sent: sum.sent + (item.state === 'pending' ? 0 : item.sent), received: sum.received + item.received }), { sent: 0, received: 0 });
+  // The total adds something once a call has finished; before that it repeats the tiles.
+  field('totals').textContent = totals.sent && run.segments.some(item => item.state === 'done')
+    ? message`Total: ${formatCount(totals.sent)} enviados · ${formatCount(totals.received)} recibidos` : '';
+  field('hint').textContent = slow ? t('Tarda más del doble de lo habitual. Si sigue así, mira Datos y diagnóstico.')
+    : t('Con un modelo local, cada llamada a la IA puede tardar varios minutos.');
+  // Without a reference time from this model, say that a long wait is normal for local models.
+  field('hint').hidden = !(slow || (isLocalAiProvider() && segment && !segment.firstTokenAt && field('compare').hidden));
+  field('hint').dataset.slow = String(slow);
+};
+const saveReadRate = (segment) => {
+  const model = aiRuntimeStatus?.appConfig?.model;
+  if (!model || !segment.readMs || !segment.sent) return;
+  const rate = segment.readMs / segment.sent;
+  // A running average, so one unusual call does not set the reference alone.
+  progressRun.readRate = progressRun.readRate ? progressRun.readRate * 0.5 + rate * 0.5 : rate;
+  const stored = { ...(progressRun.storedRates || {}), [model]: progressRun.readRate };
+  progressRun.storedRates = stored;
+  void chrome.storage.local.set({ [READ_RATE_STORAGE_KEY]: stored }).catch(() => {});
+};
+const updateCorrectionProgress = (progress = {}, status = '') => {
+  const run = progressRun;
+  if (!run) return;
+  const now = Date.now();
+  if (progress.stage === 'download' || progress.stage === 'read' || progress.stage === 'model') {
+    if (status) run.prepareText = status;
+  } else if (progress.stage === 'plan') {
+    run.blocks = Number(progress.blocks) || 1;
+    run.segments = run.blocks > 1
+      ? [...Array.from({ length: run.blocks }, (_, index) => ({ kind: 'review', block: index + 1 })), { kind: 'correction' }]
+      : [{ kind: 'correction' }];
+    run.segments = run.segments.map(item => ({ ...item, state: 'pending', sent: 0, received: 0, images: 0, samples: [] }));
+    if (status) run.prepareText = status;
+  } else if (progress.stage === 'request-start') {
+    const kind = PROGRESS_KIND_BY_REQUEST[progress.requestStage] || 'correction';
+    let index = run.segments.findIndex(item => item.state === 'pending' && item.kind === kind);
+    if (index < 0) {
+      // Extra calls (another review round, notes summary, a repair) are added where they run.
+      const segment = { kind, extra: kind === 'review', state: 'pending', sent: 0, received: 0, images: 0, samples: [] };
+      const before = run.segments.findIndex(item => item.state === 'pending');
+      index = before < 0 ? run.segments.length : before;
+      run.segments.splice(index, 0, segment);
+    }
+    run.active = index;
+    Object.assign(run.segments[index], { state: 'active', startedAt: now, firstTokenAt: 0, sent: Number(progress.sentTokens) || 0,
+      images: Number(progress.images) || 0, received: 0, speed: null, samples: [] });
+  } else if (progress.stage === 'streaming') {
+    const segment = activeSegment();
+    if (!segment) return;
+    if (!segment.firstTokenAt) segment.firstTokenAt = segment.startedAt + (Number(progress.waitedMs) || (now - segment.startedAt));
+    segment.received = Number(progress.receivedTokens) || segment.received;
+    if (Number.isFinite(progress.tokensPerSecond)) segment.speed = progress.tokensPerSecond;
+    segment.samples.push({ time: now, received: segment.received });
+    if (segment.samples.length > PROGRESS_SAMPLE_LIMIT) segment.samples.shift();
+  } else if (progress.stage === 'request-done') {
+    const segment = activeSegment();
+    if (!segment) return;
+    segment.state = 'done';
+    segment.durationMs = Number(progress.elapsedMs) || (now - segment.startedAt);
+    segment.readMs = segment.firstTokenAt ? segment.firstTokenAt - segment.startedAt : null;
+    segment.writeMs = segment.firstTokenAt ? segment.durationMs - segment.readMs : null;
+    segment.sent = Number(progress.promptTokens) || segment.sent;
+    segment.received = Number(progress.outputTokens) || segment.received;
+    if (Number.isFinite(progress.tokensPerSecond)) segment.speed = progress.tokensPerSecond;
+    saveReadRate(segment);
+    run.active = -1;
+  } else if (progress.stage === 'apply') {
+    run.phase = 'apply';
+    run.active = -1;
+  } else if (!status) return;
+  renderProgress();
+};
+// What the correction took, kept with the result: total time, calls, tokens and speed.
+const summarizeProgressRun = () => {
+  if (!progressRun) return null;
+  const calls = progressRun.segments.filter(item => item.state === 'done').map(item => ({
+    label: segmentLabel(item, progressRun), durationMs: item.durationMs, readMs: item.readMs, writeMs: item.writeMs,
+    sent: item.sent, received: item.received, speed: item.speed,
+  }));
+  return calls.length ? { totalMs: Date.now() - progressStartedAt, calls } : null;
+};
 const showCorrectionProgress = (visible) => {
   const { panel } = getPanelElements();
   const card = panel.querySelector('[data-progress]');
   card.hidden = !visible;
+  clearInterval(progressTimer);
+  progressTimer = null;
+  progressStatusText = '';
   if (visible) panel.dataset.correcting = 'true';
   else delete panel.dataset.correcting;
   if (!visible) return;
+  progressStartedAt = Date.now();
+  progressRun = { phase: 'prepare', prepareText: MoodliaCorrectorI18n.t('Solicitando corrección a la IA...'), segments: [], active: -1, blocks: 1, readRate: null };
+  const model = aiRuntimeStatus?.appConfig?.model;
+  const run = progressRun;
+  void chrome.storage.local.get(READ_RATE_STORAGE_KEY).then((stored) => {
+    if (progressRun !== run) return;
+    run.storedRates = stored[READ_RATE_STORAGE_KEY] || {};
+    if (!run.readRate && model && Number.isFinite(run.storedRates[model])) run.readRate = run.storedRates[model];
+  }).catch(() => {});
+  card.querySelector('[data-progress-bar]').replaceChildren();
   setCardLayout('running');
-  for (const step of card.querySelectorAll('[data-progress-step]')) {
-    step.dataset.state = 'pending';
-    step.querySelector('.step-detail').textContent = '';
-  }
-  updateCorrectionProgress({ stage: 'download' }, MoodliaCorrectorI18n.t('Solicitando corrección a la IA...'));
-};
-const updateCorrectionProgress = (progress, status) => {
-  const { panel } = getPanelElements();
-  const card = panel.querySelector('[data-progress]');
-  const stepId = progress.stage === 'apply' ? 'apply' : PROGRESS_STAGE_STEP[progress.stage];
-  if (!stepId) return;
-  const index = PROGRESS_STEPS.indexOf(stepId);
-  for (const [position, step] of [...card.querySelectorAll('[data-progress-step]')].entries()) {
-    step.dataset.state = position < index ? 'done' : position === index ? 'active' : 'pending';
-    if (position === index && status) step.querySelector('.step-detail').textContent = status;
-  }
-  card.querySelector('[data-progress-title]').textContent = card.querySelector(`[data-progress-step="${stepId}"] .step-title`).textContent;
-  const fraction = Number(progress.total) > 0 ? Math.min(1, Number(progress.current) / Number(progress.total)) : 0.3;
-  const percent = Math.round(((index + fraction) / PROGRESS_STEPS.length) * 100);
-  card.querySelector('[data-progress-fill]').style.width = `${percent}%`;
-  card.querySelector('[data-progress-bar]').setAttribute('aria-valuenow', String(percent));
+  renderProgress();
+  progressTimer = setInterval(() => { renderProgress(); refreshProgressStatus(); }, 1000);
 };
 
 const updateAiChip = () => {
@@ -2607,13 +3095,15 @@ const createSidePanel = () => {
   panel.className = 'panel';
   panel.dataset.open = 'false';
   panel.innerHTML = `
+    <div class="resize-handle" data-resize role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ancho del panel" title="Ancho del panel" aria-valuemin="${PANEL_MIN_WIDTH}" aria-valuemax="${PANEL_MAX_WIDTH}" aria-valuenow="${PANEL_WIDTH}"></div>
     <header class="header">
       <div class="header-top">
         <span class="brand-mark" aria-hidden="true">${ICON_SVG}</span>
         <h2 class="title">MoodlIA Corrector</h2>
         <nav class="panel-tools" aria-label="Herramientas del corrector">
+          <button class="action-button secondary sheet-back" type="button" data-close>Ver Moodle</button>
           <button class="icon-button" type="button" data-more aria-label="Más opciones" title="Más opciones" aria-expanded="false" aria-controls="mca-more-menu">${panelIcon('more')}</button>
-          <button class="icon-button" type="button" data-close aria-label="Cerrar" title="Cerrar">${panelIcon('close')}</button>
+          <button class="icon-button close-button" type="button" data-close aria-label="Cerrar" title="Cerrar">${panelIcon('close')}</button>
         </nav>
         <div class="more-menu" id="mca-more-menu" data-more-menu hidden>
           <button type="button" data-tool="json" aria-controls="mca-tool-json" aria-expanded="false">JSON de corrección</button>
@@ -2625,21 +3115,58 @@ const createSidePanel = () => {
           <p class="context-assignment" data-context-assignment></p>
           <p class="context-student" data-context-student></p>
         </div>
+        <span class="auto-badge" data-auto-badge title="La corrección automática está activada: cada alumno sin corregir se envía a la IA al abrirlo." hidden>Automática</span>
         <button class="ai-chip" type="button" data-tool="settings" data-state="unknown" aria-controls="mca-tool-settings" aria-expanded="false" title="Configuración de IA"><span class="ai-dot" aria-hidden="true"></span><span data-ai-chip-label>Configurar IA</span></button>
       </div>
     </header>
     <div class="content">
+      <div class="panel-alert" data-alert role="alert" hidden>
+        <span class="panel-alert-icon" aria-hidden="true">${panelIcon('alert')}</span>
+        <div class="panel-alert-body">
+          <p class="panel-alert-title" data-alert-title></p>
+          <p class="panel-alert-message" data-alert-message></p>
+          <div class="panel-alert-actions">
+            <button class="action-button secondary" type="button" data-alert-retry>Reintentar</button>
+            <button class="action-button secondary" type="button" data-alert-diagnostics>Ver diagnóstico</button>
+          </div>
+        </div>
+        <button class="icon-button" type="button" data-alert-dismiss aria-label="Cerrar aviso" title="Cerrar aviso">${panelIcon('close')}</button>
+      </div>
       <div class="workflow" data-main-workflow>
-        <section class="workflow-card progress-card" data-progress aria-live="polite" hidden>
-          <p class="progress-eyebrow">Corrigiendo</p>
-          <h3 data-progress-title></h3>
-          <div class="progress-bar" data-progress-bar role="progressbar" aria-label="Progreso de la corrección" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-progress-fill></span></div>
-          <ol class="progress-steps">
-            <li data-progress-step="read"><span class="step-dot" aria-hidden="true"></span><span class="step-text"><span class="step-title">Leer los archivos</span><span class="step-detail"></span></span></li>
-            <li data-progress-step="review"><span class="step-dot" aria-hidden="true"></span><span class="step-text"><span class="step-title">Revisar las evidencias</span><span class="step-detail"></span></span></li>
-            <li data-progress-step="grade"><span class="step-dot" aria-hidden="true"></span><span class="step-text"><span class="step-title">Redactar la nota y el comentario</span><span class="step-detail"></span></span></li>
-            <li data-progress-step="apply"><span class="step-dot" aria-hidden="true"></span><span class="step-text"><span class="step-title">Rellenar el formulario de Moodle</span><span class="step-detail"></span></span></li>
-          </ol>
+        <section class="workflow-card progress-card" data-progress aria-label="Progreso de la corrección" hidden>
+          <div class="progress-head">
+            <div class="progress-heading" aria-live="polite">
+              <p class="progress-eyebrow" data-progress-eyebrow>Corrigiendo</p>
+              <h3 data-progress-title></h3>
+              <p class="progress-sub" data-progress-sub></p>
+            </div>
+            <p class="progress-clock"><span data-progress-elapsed>0:00</span><span>transcurrido</span></p>
+          </div>
+          <div class="progress-track">
+            <div class="progress-segments" data-progress-bar role="progressbar" aria-label="Progreso de la corrección" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+            <div class="progress-labels" data-progress-labels aria-hidden="true" hidden></div>
+          </div>
+          <div class="progress-phases" data-progress-phases hidden>
+            <span class="progress-phase" data-phase="read"><span class="phase-mark" aria-hidden="true"></span><span></span></span>
+            <span class="progress-phase" data-phase="write"><span class="phase-mark" aria-hidden="true"></span><span></span></span>
+          </div>
+          <div class="progress-waiting" data-progress-waiting hidden>
+            <p data-progress-waiting-text></p>
+            <div class="progress-compare" data-progress-compare hidden>
+              <p><span data-progress-compare-now></span><span data-progress-compare-usual></span></p>
+              <div class="progress-compare-track"><span data-progress-compare-fill></span></div>
+            </div>
+          </div>
+          <div class="progress-speed" data-progress-speed hidden>
+            <p><span class="progress-label">Velocidad</span><span class="progress-big"><span data-progress-speed-value></span> <span class="progress-unit">tokens/s</span></span><span class="progress-note">media de esta llamada</span></p>
+            <svg viewBox="0 0 150 46" width="150" height="46" role="img"></svg>
+          </div>
+          <div class="progress-tiles" data-progress-tiles hidden>
+            <p><span class="progress-label">Recibidos</span><span class="progress-value"><span data-progress-received></span> <span class="progress-unit">tokens</span></span><span class="progress-note" data-progress-received-note></span></p>
+            <p><span class="progress-label">Enviados</span><span class="progress-value"><span data-progress-sent></span> <span class="progress-unit">tokens</span></span><span class="progress-note" data-progress-sent-note></span></p>
+          </div>
+          <p class="progress-foot"><strong data-progress-remaining></strong><span data-progress-totals></span></p>
+          <p class="progress-hint" data-progress-hint hidden></p>
         </section>
         <details class="workflow-card card" data-card="evidence">
           <summary><span class="step-number" aria-hidden="true">1</span><h3>Evidencias para la IA</h3><span class="card-meta" data-evidence-summary></span><span class="card-chevron">${panelIcon('chevron')}</span></summary>
@@ -2657,6 +3184,7 @@ const createSidePanel = () => {
               <button type="button" role="tab" id="mca-tab-assignment" data-scope-tab="assignment" aria-controls="mca-scope-assignment" aria-selected="true" title="Para todos los alumnos de esta tarea."><span>Tarea</span><span class="scope-dot" aria-hidden="true"></span></button>
               <button type="button" role="tab" id="mca-tab-case" data-scope-tab="case" aria-controls="mca-scope-case" aria-selected="false" tabindex="-1" title="Solo para este alumno e intento de esta tarea."><span>Este alumno</span><span class="scope-dot" aria-hidden="true"></span></button>
             </div>
+            <p class="scope-legend" id="mca-scope-legend" data-scope-legend hidden><span class="scope-dot" aria-hidden="true"></span><span>Tiene criterio guardado</span></p>
             <div class="scope-panel" role="tabpanel" id="mca-scope-course" data-scope-panel="course" aria-labelledby="mca-tab-course" hidden>
               <label class="sr-only" for="mca-course-instructions">Por curso</label>
               <textarea id="mca-course-instructions" data-course-instructions placeholder="Criterios generales del curso..."></textarea>
@@ -2699,12 +3227,17 @@ const createSidePanel = () => {
               <select id="mca-model" data-model></select>
             </div>
             <p class="runtime-cost" data-runtime-cost hidden></p>
+            <p class="runtime-capability" data-model-capability hidden><span class="capability-chip" data-capability-chip></span><span data-capability-text></span></p>
             <div class="runtime-actions">
               <button class="action-button secondary" type="button" data-runtime-refresh>Actualizar IA</button>
               <button class="action-button secondary" type="button" data-runtime-options>Probar conexión</button>
             </div>
           </div>
           <div data-ai-advanced hidden></div>
+        </div>
+        <div class="runtime-card auto-correct-setting">
+          <label class="footer-toggle"><input type="checkbox" data-auto-correct aria-describedby="mca-auto-correct-help"><span>Corregir al pasar al siguiente alumno</span></label>
+          <p class="hint" id="mca-auto-correct-help">Al abrir un alumno sin corregir, su trabajo se envía a la IA sin pulsar el botón.</p>
         </div>
       </section>
       <section class="technical-pane" id="mca-tool-json" data-tool-pane="json" aria-labelledby="mca-tool-title-json" hidden>
@@ -2737,6 +3270,7 @@ const createSidePanel = () => {
         </section>
         <section class="section">
           <h4 class="section-title">Diagnóstico</h4>
+          <div class="diagnostics-summary" data-diagnostics-summary hidden></div>
           <div class="diagnostics" data-diagnostics></div>
         </section>
       </section>
@@ -2744,17 +3278,16 @@ const createSidePanel = () => {
     <footer class="footer">
       <p class="footer-status" data-status role="status" aria-live="polite">Listo.</p>
       <div class="footer-actions">
-        <label class="footer-toggle"><input type="checkbox" data-auto-correct><span>Corregir al pasar al siguiente alumno</span></label>
-        <button class="action-button" type="button" data-correct>${panelIcon('spark')}<span>Corregir con IA</span></button>
+        <p class="footer-note" id="mca-footer-note">Revisa antes de guardar. La extensión no envía el formulario.</p>
+        <button class="action-button" type="button" data-correct aria-describedby="mca-footer-note">${panelIcon('spark')}<span>Corregir con IA</span></button>
         <button class="action-button secondary" type="button" data-cancel-correction hidden style="display:none">Cancelar</button>
       </div>
-      <p class="footer-note">Revisa antes de guardar. La extensión no envía el formulario.</p>
     </footer>
   `;
 
   MoodliaCorrectorI18n.localize(panel);
 
-  panel.querySelector('[data-close]').addEventListener('click', closePanel);
+  for (const button of panel.querySelectorAll('[data-close]')) button.addEventListener('click', closePanel);
   panel.querySelector('[data-more]').addEventListener('click', () => {
     const open = panel.querySelector('[data-more-menu]').hidden;
     setMoreMenuOpen(panel, open);
@@ -2775,8 +3308,63 @@ const createSidePanel = () => {
       event.preventDefault();
       event.stopPropagation();
       showPanelTool(panel, '', true);
+    } else if (window.matchMedia(PANEL_OVERLAY_QUERY).matches) {
+      // Over Moodle (medium and narrow screens), Escape closes the panel like the backdrop does.
+      event.preventDefault();
+      event.stopPropagation();
+      closePanel();
     }
   });
+
+  // Wide screens: drag the left edge, or use the arrow keys on it, to change the panel width.
+  const applyPanelWidth = (width) => {
+    const value = Math.round(Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, Number(width) || PANEL_WIDTH)));
+    host.style.setProperty('--mca-panel-size', `${value}px`);
+    document.documentElement.style.setProperty('--mca-panel-width', `${value}px`);
+    panel.querySelector('[data-resize]').setAttribute('aria-valuenow', String(value));
+    return value;
+  };
+  const savePanelWidth = (width) => void chrome.storage.local.set({ [PANEL_WIDTH_STORAGE_KEY]: width }).catch(() => {});
+  void chrome.storage.local.get(PANEL_WIDTH_STORAGE_KEY).then(stored => { if (stored[PANEL_WIDTH_STORAGE_KEY]) applyPanelWidth(stored[PANEL_WIDTH_STORAGE_KEY]); }).catch(() => {});
+  const resizeHandle = panel.querySelector('[data-resize]');
+  resizeHandle.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    resizeHandle.setPointerCapture(event.pointerId);
+    const bodyTransition = document.body?.style.transition;
+    if (document.body) document.body.style.transition = 'none';
+    let width = Number(resizeHandle.getAttribute('aria-valuenow')) || PANEL_WIDTH;
+    const move = (moveEvent) => { width = applyPanelWidth(window.innerWidth - moveEvent.clientX); };
+    const stop = () => {
+      resizeHandle.removeEventListener('pointermove', move);
+      resizeHandle.removeEventListener('pointerup', stop);
+      resizeHandle.removeEventListener('pointercancel', stop);
+      if (document.body) document.body.style.transition = bodyTransition;
+      savePanelWidth(width);
+    };
+    resizeHandle.addEventListener('pointermove', move);
+    resizeHandle.addEventListener('pointerup', stop);
+    resizeHandle.addEventListener('pointercancel', stop);
+  });
+  resizeHandle.addEventListener('keydown', (event) => {
+    const current = Number(resizeHandle.getAttribute('aria-valuenow')) || PANEL_WIDTH;
+    const next = { ArrowLeft: current + 16, ArrowRight: current - 16, Home: PANEL_MAX_WIDTH, End: PANEL_MIN_WIDTH }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    savePanelWidth(applyPanelWidth(next));
+  });
+
+  panel.querySelector('[data-alert-retry]').addEventListener('click', (event) => {
+    if (!event.isTrusted) return;
+    const retry = panelAlertRetry;
+    hidePanelAlert();
+    retry?.();
+  });
+  panel.querySelector('[data-alert-diagnostics]').addEventListener('click', () => {
+    showPanelTool(panel, 'inspect');
+    void refreshDiagnostics();
+  });
+  panel.querySelector('[data-alert-dismiss]').addEventListener('click', () => hidePanelAlert());
   panel.addEventListener('click', (event) => {
     if (!event.composedPath().some(node => node?.dataset && ('more' in node.dataset || 'moreMenu' in node.dataset))) setMoreMenuOpen(panel, false);
   });
@@ -2801,15 +3389,23 @@ const createSidePanel = () => {
   });
   panel.querySelector('[data-cancel-correction]').addEventListener('click', () => void cancelCorrectionFromPage().catch((error) => setPanelStatus(error.message)));
   const autoCorrect = panel.querySelector('[data-auto-correct]');
-  void chrome.storage.local.get(AUTO_CORRECT_STORAGE_KEY).then(stored => { autoCorrectEnabled = stored[AUTO_CORRECT_STORAGE_KEY] === true; autoCorrect.checked = autoCorrectEnabled; }).catch(() => {});
+  // While automatic correction is on, the header says so: it sends work without a click.
+  const updateAutoBadge = () => { panel.querySelector('[data-auto-badge]').hidden = !autoCorrectEnabled; };
+  void chrome.storage.local.get(AUTO_CORRECT_STORAGE_KEY).then(stored => { autoCorrectEnabled = stored[AUTO_CORRECT_STORAGE_KEY] === true; autoCorrect.checked = autoCorrectEnabled; updateAutoBadge(); }).catch(() => {});
   autoCorrect.addEventListener('change', (event) => {
     if (!event.isTrusted) { autoCorrect.checked = autoCorrectEnabled; return; }
     autoCorrectEnabled = autoCorrect.checked;
+    updateAutoBadge();
+    if (!autoCorrectEnabled) pendingAutoCorrectKey = null;
     void chrome.storage.local.set({ [AUTO_CORRECT_STORAGE_KEY]: autoCorrectEnabled }).catch(() => {});
   });
   panel.querySelector('[data-apply-correction]').addEventListener('click', (event) => {
     if (!event.isTrusted) return;
-    void applyCorrectionFromPanel().catch(error => { setPanelStatus(error.message || String(error)); addPanelDiagnostic('manualCorrection.error', { message: error.message || String(error) }); });
+    void applyCorrectionFromPanel().catch(error => {
+      setPanelStatus(error.message || String(error));
+      showPanelAlert('No se ha podido aplicar el JSON', error.message || String(error));
+      addPanelDiagnostic('manualCorrection.error', { message: error.message || String(error) });
+    });
   });
   panel.querySelector('[data-runtime-refresh]').addEventListener('click', () => void refreshAiRuntimeStatus());
   panel.querySelector('[data-runtime-options]').addEventListener('click', () => void testPanelAiConnection());
@@ -2822,7 +3418,13 @@ const createSidePanel = () => {
     updateExtraFilesSummary();
   });
 
+  // The backdrop behind the panel when it covers Moodle; a click on it closes the panel.
+  const scrim = document.createElement('div');
+  scrim.className = 'panel-scrim';
+  scrim.setAttribute('aria-hidden', 'true');
+  scrim.addEventListener('click', closePanel);
   shadow.appendChild(panel);
+  shadow.appendChild(scrim);
   document.documentElement.appendChild(host);
   return host;
 };
@@ -2861,6 +3463,24 @@ const getPanelElements = () => {
 
 const setPanelStatus = (message) => {
   getPanelElements().status.textContent = MoodliaCorrectorI18n.t(message);
+};
+
+// Errors appear at the top of the panel with what to do next, not only in the footer status.
+let panelAlertRetry = null;
+const showPanelAlert = (title, message, retry = null) => {
+  const { panel } = getPanelElements();
+  const alert = panel.querySelector('[data-alert]');
+  alert.querySelector('[data-alert-title]').textContent = MoodliaCorrectorI18n.t(title);
+  alert.querySelector('[data-alert-message]').textContent = MoodliaCorrectorI18n.t(String(message || ''));
+  panelAlertRetry = retry;
+  alert.querySelector('[data-alert-retry]').hidden = !retry;
+  alert.hidden = false;
+  panel.querySelector('.content').scrollTop = 0;
+};
+const hidePanelAlert = () => {
+  const alert = getPanelElements().panel.querySelector('[data-alert]');
+  alert.hidden = true;
+  panelAlertRetry = null;
 };
 
 const addPanelDiagnostic = (stage, detail = {}) => {
@@ -2950,8 +3570,9 @@ const updateExtraFilesSummary = () => {
   const { panel, extraFiles, extraFilesSummary, filePreview, addFiles, evidenceSummary } = getPanelElements();
   const files = [...(extraFiles?.files || [])];
   const preview = MoodliaCorrectorFilePreview.render(filePreview, currentAssignmentData, files, currentCorrection?.skippedFiles || [], { addControl: addFiles, selection: evidenceSelection });
+  const { plural } = MoodliaCorrectorI18n;
   evidenceSummary.textContent = currentAssignmentData || files.length
-    ? [MoodliaCorrectorI18n.message`${preview.included} incluido(s)`, ...(preview.skipped ? [MoodliaCorrectorI18n.message` · ${preview.skipped} omitido(s)`] : [])].join('')
+    ? [plural(preview.included, '$1 incluido', '$1 incluidos'), ...(preview.skipped ? [` · ${plural(preview.skipped, '$1 omitido', '$1 omitidos')}`] : [])].join('')
     : '';
   evidenceSummary.dataset.attention = String(preview.attention);
   // Skipped files or no evidence at all: show the evidence card unless a result is on screen.
@@ -2967,7 +3588,7 @@ const updateExtraFilesSummary = () => {
   const { MAX_ATTACHMENT_BYTES, MAX_TOTAL_ATTACHMENT_BYTES } = MoodliaCorrectorAttachmentSupport;
   const oversized = files.some(file => file.size > MAX_ATTACHMENT_BYTES) || totalBytes > MAX_TOTAL_ATTACHMENT_BYTES;
   extraFilesSummary.textContent = [
-    MoodliaCorrectorI18n.message`${files.length} archivo(s) adicional(es), ${(totalBytes / 1024 / 1024).toFixed(2)} MB.`,
+    `${MoodliaCorrectorI18n.plural(files.length, '$1 archivo adicional', '$1 archivos adicionales')}, ${(totalBytes / 1024 / 1024).toFixed(2)} MB.`,
     ...(oversized ? [MoodliaCorrectorI18n.t('Superan el límite de 20 MB por archivo o 40 MB en total: quita alguno antes de corregir.')] : []),
   ].join(' ');
 };
@@ -3036,6 +3657,40 @@ const buildPanelAssignmentData = async () => {
   };
 };
 
+// A readable line per model call of the latest correction: total time, model load, prompt
+// reading, generation and speed, when the provider reports them.
+const DIAGNOSTIC_STAGE_LABELS = {
+  'evidence-review': 'Revisión de evidencias', 'evidence-notes-condense': 'Resumen de notas',
+  correction: 'Nota y comentario', 'schema-repair': 'Reparación de la respuesta', 'connection-test': 'Prueba de conexión',
+};
+const formatSeconds = (milliseconds) => `${(Number(milliseconds) / 1000).toLocaleString(MoodliaCorrectorI18n.locale.replace('_', '-'), { maximumFractionDigits: 1 })} s`;
+const renderDiagnosticsSummary = (container, entries = []) => {
+  if (!container) return;
+  const requests = [];
+  for (const entry of entries) {
+    if (entry.stage === 'directAi.correction.start') break;
+    if (entry.stage === 'directAi.request.done') requests.unshift(entry.detail || {});
+  }
+  container.hidden = requests.length === 0;
+  if (!requests.length) { container.replaceChildren(); return; }
+  const { t, message } = MoodliaCorrectorI18n;
+  const title = document.createElement('p');
+  title.textContent = t('Última corrección');
+  const list = document.createElement('ol');
+  for (const request of requests) {
+    const details = [
+      Number.isFinite(request.modelLoadMs) ? message`carga del modelo ${formatSeconds(request.modelLoadMs)}` : '',
+      Number.isFinite(request.promptEvaluationMs) ? message`lectura ${formatSeconds(request.promptEvaluationMs)}` : '',
+      Number.isFinite(request.generationMs) ? message`generación ${formatSeconds(request.generationMs)}` : '',
+      Number.isFinite(request.tokensPerSecond) ? message`${request.tokensPerSecond} tokens/s` : '',
+    ].filter(Boolean);
+    const item = document.createElement('li');
+    item.textContent = `${t(DIAGNOSTIC_STAGE_LABELS[request.stage] || request.stage || 'Nota y comentario')}: ${formatSeconds(request.elapsedMs)}${details.length ? ` (${details.join(', ')})` : ''}`;
+    list.appendChild(item);
+  }
+  container.replaceChildren(title, list);
+};
+
 const refreshDiagnostics = async () => {
   try {
     const response = await sendBackgroundMessage({ type: 'mca.getDiagnostics' });
@@ -3043,7 +3698,8 @@ const refreshDiagnostics = async () => {
       return;
     }
 
-    const { diagnostics } = getPanelElements();
+    const { diagnostics, panel } = getPanelElements();
+    renderDiagnosticsSummary(panel.querySelector('[data-diagnostics-summary]'), response.diagnostics);
     diagnostics.replaceChildren(
       ...response.diagnostics.slice(0, 20).map((item) => {
         const entry = document.createElement('div');
@@ -3094,14 +3750,19 @@ const openPanel = () => {
   setPageShift(true);
   addPanelDiagnostic('panel.open');
   const revision = gradingPageRevision;
-  void refreshPanelData().catch((error) => {
-    if (revision === gradingPageRevision) setPanelStatus(error.message);
+  const loadPanelData = () => void refreshPanelData().catch((error) => {
+    if (revision !== gradingPageRevision) return;
+    setPanelStatus(error.message);
+    showPanelAlert('No se han podido leer los datos de Moodle', error.message, loadPanelData);
   });
+  loadPanelData();
   void refreshAiRuntimeStatus();
   void refreshDiagnostics();
 };
 
 const closePanel = () => {
+  pendingAutoCorrectKey = null;
+  clearTimeout(panelRefreshTimer);
   const { panel } = getPanelElements();
   const focusWasInPanel = panel.contains(panel.getRootNode().activeElement);
   panel.dataset.open = 'false';
@@ -3131,9 +3792,9 @@ const updateDetectedList = (assignmentData) => {
     ],
     [MoodliaCorrectorI18n.t('Instrucciones'), assignmentData.assignmentPrompt ? MoodliaCorrectorI18n.message`${assignmentData.assignmentPrompt.length} caracteres` : MoodliaCorrectorI18n.t('No detectadas')],
     [MoodliaCorrectorI18n.t('Texto en línea'), assignmentData.submissionText ? MoodliaCorrectorI18n.message`${assignmentData.submissionText.length} caracteres` : MoodliaCorrectorI18n.t('No detectado')],
-    [MoodliaCorrectorI18n.t('Archivos entregados'), MoodliaCorrectorI18n.message`${assignmentData.submissionFiles.length} archivo(s)`],
-    [MoodliaCorrectorI18n.t('Archivos del enunciado'), MoodliaCorrectorI18n.message`${assignmentData.assignmentFiles?.length || 0} archivo(s)`],
-    [MoodliaCorrectorI18n.t('Rúbrica'), MoodliaCorrectorI18n.message`${assignmentData.rubric.length} criterio(s)`],
+    [MoodliaCorrectorI18n.t('Archivos entregados'), MoodliaCorrectorI18n.plural(assignmentData.submissionFiles.length, '$1 archivo', '$1 archivos')],
+    [MoodliaCorrectorI18n.t('Archivos del enunciado'), MoodliaCorrectorI18n.plural(assignmentData.assignmentFiles?.length || 0, '$1 archivo', '$1 archivos')],
+    [MoodliaCorrectorI18n.t('Rúbrica'), MoodliaCorrectorI18n.plural(assignmentData.rubric.length, '$1 criterio', '$1 criterios')],
     [
       MoodliaCorrectorI18n.t('Controles de rúbrica'),
       assignmentData.rubric.length
@@ -3146,7 +3807,7 @@ const updateDetectedList = (assignmentData) => {
         ? MoodliaCorrectorI18n.message`Detectado (${gradingControls.finalFeedbackType})`
         : MoodliaCorrectorI18n.t('No detectado'),
     ],
-    [MoodliaCorrectorI18n.t('Guía'), MoodliaCorrectorI18n.message`${assignmentData.gradingGuide.length} criterio(s)`],
+    [MoodliaCorrectorI18n.t('Guía'), MoodliaCorrectorI18n.plural(assignmentData.gradingGuide.length, '$1 criterio', '$1 criterios')],
     [MoodliaCorrectorI18n.t('Puntuación máxima'), assignmentData.maxScore ?? MoodliaCorrectorI18n.t('No detectada')],
   ];
 
@@ -3167,8 +3828,6 @@ const refreshPanelData = async () => {
   const revision = gradingPageRevision;
   setPanelStatus(MoodliaCorrectorI18n.t('Detectando datos de Moodle...'));
   addPanelDiagnostic('extract.start');
-  const gradingPanelReady = await waitForGradingPanelReady();
-  addPanelDiagnostic('extract.gradePanelReady', { ready: gradingPanelReady });
   let assignmentData;
   try {
     assignmentData = await extractAssignmentData();
@@ -3177,6 +3836,7 @@ const refreshPanelData = async () => {
     throw error;
   }
   if (revision !== gradingPageRevision) return;
+  addPanelDiagnostic('extract.gradePanelReady', { ready: isGradingPanelReady() });
   currentAssignmentData = assignmentData;
   savedInstructionsReady = instructionsController.setContext(assignmentData.instructionContext);
 
@@ -3379,10 +4039,17 @@ const renderAiRuntimeControls = () => {
   }
   runtimeState.textContent =
     availableProviders.length > 0
-      ? MoodliaCorrectorI18n.message`Listo. ${availableProviders.length} proveedor(es) disponible(s).`
+      ? MoodliaCorrectorI18n.message`Listo. ${MoodliaCorrectorI18n.plural(availableProviders.length, '$1 proveedor disponible', '$1 proveedores disponibles')}.`
       : aiRuntimeStatus.appConfig?.reason || MoodliaCorrectorI18n.t('No se ha podido conectar con la IA. Abre Opciones.');
   if (aiRuntimeStatus.appConfig?.reason) runtimeState.textContent = aiRuntimeStatus.appConfig.reason;
   else if (!aiRuntimeStatus.appConfig?.configured) runtimeState.textContent = MoodliaCorrectorI18n.t('Servidor conectado. Selecciona un modelo para corregir.');
+  // Whether the chosen model reads images; shown only when the server reports it.
+  const capability = getPanelElements().panel.querySelector('[data-model-capability]');
+  const vision = aiRuntimeStatus.appConfig?.modelVision;
+  capability.hidden = typeof vision !== 'boolean' || model.value !== aiRuntimeStatus.appConfig?.model;
+  capability.dataset.vision = String(vision);
+  capability.querySelector('[data-capability-chip]').textContent = MoodliaCorrectorI18n.t(vision ? 'Lee imágenes' : 'Solo texto');
+  capability.querySelector('[data-capability-text]').textContent = MoodliaCorrectorI18n.t(vision ? 'Puede corregir PDF e imágenes.' : 'No puede corregir PDF ni imágenes: elige un modelo con visión.');
   updateAiChip();
 };
 
@@ -3521,6 +4188,9 @@ const requestCorrectionFromPanel = async () => {
   // still being opened, so repeated clicks never send more than one request.
   if (correctButton.disabled) return;
   correctButton.disabled = true;
+  hidePanelAlert();
+  correctionCancelRequested = false;
+  const retry = () => void requestCorrectionFromPanel().catch(error => setPanelStatus(error.message || String(error)));
   // Re-enabled only when no correction is running for the page now shown.
   const releaseButton = () => { if (cancelButton.hidden) correctButton.disabled = false; };
   let assignmentForCorrection;
@@ -3530,7 +4200,10 @@ const requestCorrectionFromPanel = async () => {
     if ([...archiveListings.values()].some(listing => listing.promise)) setPanelStatus(MoodliaCorrectorI18n.t('Abriendo el ZIP...'));
     assignmentForCorrection = await buildPanelAssignmentData();
   } catch (error) {
-    if (revision === gradingPageRevision) setPanelStatus(error.message || String(error));
+    if (revision === gradingPageRevision) {
+      setPanelStatus(error.message || String(error));
+      showPanelAlert('No se ha podido preparar la corrección', error.message || String(error), retry);
+    }
     releaseButton();
     return;
   }
@@ -3549,20 +4222,21 @@ const requestCorrectionFromPanel = async () => {
 
   try {
     addPanelDiagnostic('correction.pageAi.start');
-    const startedAt = Date.now();
     const result = await requestAiCorrectionFromPage(assignmentForCorrection, {
       onProgress: (progress) => {
+        if (revision !== gradingPageRevision) return;
         const status = progressStatus(progress);
-        if (!status || revision !== gradingPageRevision) return;
+        updateCorrectionProgress(progress, status);
+        if (!status) return;
         // The plan stays visible in the result area while the later stages update the status.
         if (progress.stage === 'plan') showCorrectionPlan(status);
-        updateCorrectionProgress(progress, status);
-        setPanelStatus(`${status} (${Math.round((Date.now() - startedAt) / 1000)} s)`);
+        progressStatusText = status;
+        refreshProgressStatus();
       },
     });
     correctedStudents.add(currentStudentKey());
     if (revision !== gradingPageRevision) return;
-    currentCorrection = result;
+    currentCorrection = { ...result, runSummary: summarizeProgressRun() };
     updateExtraFilesSummary();
     renderCorrectionResult(currentCorrection);
     correction.value = JSON.stringify(currentCorrection.parsed || currentCorrection.text, null, 2);
@@ -3581,6 +4255,7 @@ const requestCorrectionFromPanel = async () => {
     const message = error.message || String(error);
     setPanelStatus(message);
     addPanelDiagnostic('correction.error', { message });
+    if (!correctionCancelRequested) showPanelAlert('No se ha podido completar la corrección', message, retry);
   } finally {
     if (revision === gradingPageRevision) {
       correctButton.disabled = false;
@@ -3588,6 +4263,7 @@ const requestCorrectionFromPanel = async () => {
       cancelButton.style.display = 'none';
       showCorrectionProgress(false);
       if (!currentCorrection?.parsed) setCardLayout('start');
+      void refreshDiagnostics();
     }
   }
 };
@@ -3614,6 +4290,7 @@ const applyCorrectionFromPanel = async () => {
   } catch (error) {
     const message = error.message || String(error);
     setPanelStatus(MoodliaCorrectorI18n.message`JSON inválido: ${message}`);
+    showPanelAlert('No se ha podido aplicar el JSON', MoodliaCorrectorI18n.message`JSON inválido: ${message}`);
     addPanelDiagnostic('manualCorrection.invalidJson', { message });
     return;
   }
@@ -3645,6 +4322,7 @@ const getNavigationIdentity = () => JSON.stringify({
   student: document.querySelector('[data-region="user-info"], .useridentity, .fullname, .submissionuser')?.textContent || '',
   instructionContext: getInstructionContext(),
   submission: document.querySelector('.assignsubmission_onlinetext, [data-region="submission-text"]')?.textContent || '',
+  onlineImages: [...document.querySelectorAll(`${onlineSubmissionSelectors.map(selector => `${selector} img[src]`).join(', ')}`)].map(image => image.getAttribute('src')),
   files: [...document.querySelectorAll('.assignsubmission_file a[href], .fileuploadsubmission a[href], a[href*="/assignsubmission_file/"]')].map(link => link.href),
 });
 
@@ -3670,8 +4348,7 @@ const hasExistingGrade = () => {
   return [...gradeArea.querySelectorAll('input[name^="advancedgrading["][name$="[score]"]')].some(input => input.value.trim() !== '');
 };
 const currentStudentKey = () => JSON.stringify([location.pathname, new URLSearchParams(location.search).get('id'),
-  document.querySelector('input[name="userid"]')?.value || new URLSearchParams(location.search).get('userid') || '',
-  document.querySelector('input[name="attemptnumber"]')?.value || '']);
+  getGradedUserId(), getGradedAttemptNumber()]);
 let lastStudentKey = null;
 
 const resetAssistantForNavigation = (refresh = true) => {
@@ -3685,6 +4362,7 @@ const resetAssistantForNavigation = (refresh = true) => {
   void savedInstructionsReady.then(updateCriteriaTabs, () => {});
   setPanelContext(null);
   showCorrectionProgress(false);
+  hidePanelAlert();
   const requestId = activeCorrectionRequestId;
   activeCorrectionRequestId = null;
   if (requestId) void sendBackgroundMessage({ type: 'mca.cancelCorrection', requestId }).catch(() => {});
@@ -3728,7 +4406,7 @@ const resetAssistantForNavigation = (refresh = true) => {
     }
     panelRefreshTimer = setTimeout(() => {
       void refreshPanelData().then(() => {
-        if (revision !== gradingPageRevision || pendingAutoCorrectKey !== studentKey || currentStudentKey() !== studentKey) return undefined;
+        if (!autoCorrectEnabled || elements.panel.dataset.open !== 'true' || revision !== gradingPageRevision || pendingAutoCorrectKey !== studentKey || currentStudentKey() !== studentKey) return undefined;
         pendingAutoCorrectKey = null;
         if (hasExistingGrade()) {
           setPanelStatus(MoodliaCorrectorI18n.t('Este alumno ya tiene nota: no se corrige automáticamente.'));
@@ -3783,14 +4461,23 @@ const watchGradingNavigation = () => {
   const schedule = () => {
     if (watching && checkTimer === null) checkTimer = setTimeout(check, 100);
   };
-  const observer = new MutationObserver(schedule);
+  // Timers, chat widgets and theme animations elsewhere on the page do not change a submission.
+  // Ignore their mutations before serializing the submission and scanning Moodle links.
+  const navigationRegion = `${studentAuthoredSelector}, [data-region="grade"], [data-region="user-info"], .useridentity, .fullname, .submissionuser, .assignsubmission_file, .fileuploadsubmission, input, ${assignmentDescriptionSelectors.join(', ')}`;
+  const affectsNavigation = (node) => {
+    const element = node.nodeType === 1 ? node : node.parentElement;
+    return Boolean(element && (element.matches(navigationRegion) || element.closest(navigationRegion) || element.querySelector(navigationRegion)));
+  };
+  const observer = new MutationObserver(records => {
+    if (records.some(record => affectsNavigation(record.target) || [...record.addedNodes, ...record.removedNodes].some(affectsNavigation))) schedule();
+  });
   const observe = () => {
     if (!isSupportedGraderUrl()) return pause('stopped');
     if (getPanelElements().panel.dataset.open !== 'true') return pause('paused');
     if (watching) return undefined;
     watching = true;
     host.dataset.navigationWatch = 'active';
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['value'] });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['value', 'src', 'href'] });
     // Only property changes lacking DOM/navigation events need a lightweight fallback.
     propertyTimer = setInterval(() => {
       const next = scalarIdentity();

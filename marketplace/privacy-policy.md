@@ -1,6 +1,6 @@
 # MoodlIA Corrector privacy policy
 
-Effective date: 20 October 2026. Version covered: 0.2.8. Last reviewed: 22 November 2026.
+Effective date: 20 October 2026. Version covered: 0.2.12. Last reviewed: 2 December 2026.
 
 ## Scope and contact
 
@@ -18,11 +18,11 @@ When you request a correction, or when you turn on “Correct when moving to the
 
 MoodlIA does not run an intermediary AI service and does not receive student work, teacher criteria or API keys. Requests omit selected structured identity fields and original attachment filenames. A filename is included only when your own teacher criteria mention it, so the AI can locate that file. Text and documents can themselves contain personal information. The extension does not guarantee anonymization. Select a provider approved by your institution and only process work you are authorized to use. Provider logging, retention, training and other processing are governed by that provider's terms and your institutional agreement, not by MoodlIA.
 
-Initial Moodle downloads use the authenticated HTTPS Moodle session already available in the browser. ZIP archives are downloaded when the correction panel shows them, so their file list can be displayed; the list and the files stay in the browser until you request a correction, and only the files you leave checked are sent. Signed HTTPS file-storage redirects may be followed. Moodle cookies are omitted when a download leaves the original Moodle origin. Moodle passwords are not read or stored by the extension.
+Initial Moodle downloads use the authenticated HTTPS Moodle session already available in the browser. ZIP archives are downloaded when the correction panel shows them, so their file list can be displayed; the list and the files stay in the browser until you request a correction, and only the files you leave checked are sent. Downloaded ZIP archives and assignment reference files are also kept only in the extension’s memory for up to 10 minutes, so that listing an archive and then correcting it, or correcting the next student of the same assignment, does not download them again; they are not written to disk. Signed HTTPS file-storage redirects may be followed. Moodle cookies are omitted when a download leaves the original Moodle origin. Moodle passwords are not read or stored by the extension.
 
 ## Local storage and security
 
-Saved non-secret preferences include provider addresses and models, chosen interface language, the document page-image setting, the automatic next-student correction setting, remembered Moodle installations and teacher criteria. They are stored in local extension storage, not synchronized through a MoodlIA account. API keys are stored in Chrome session storage, can be deleted from Advanced settings, and are cleared on provider/destination changes. Keys are not sent to Moodle. A key is sent only to the configured AI endpoint when needed for its API.
+Saved non-secret preferences include provider addresses and models, chosen interface language, the document page-image setting, the automatic next-student correction setting, the side panel width, the usual reading speed of each model (used to estimate waits), remembered Moodle installations and teacher criteria. They are stored in local extension storage, not synchronized through a MoodlIA account. API keys are stored in Chrome session storage, can be deleted from Advanced settings, and are cleared on provider/destination changes. Keys are not sent to Moodle. A key is sent only to the configured AI endpoint when needed for its API.
 
 Remote API mode requires HTTPS. Configurable local-server modes allow HTTP, including an explicitly permitted server on a local network. HTTP is unencrypted and can expose submitted work and keys to network observers. Loopback HTTP stays on the device; LAN HTTP does not. Use HTTPS for sensitive network traffic. The extension displays this warning in settings and may request access to the chosen HTTP host. Extension-only request-header rules make supported local APIs accessible without changing operating-system or server configuration; unrelated website requests are unaffected.
 

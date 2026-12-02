@@ -1,4 +1,4 @@
-import { getDocument, GlobalWorkerOptions } from '../../lib/pdf.mjs';
+import { getDocument, GlobalWorkerOptions, PDFWorker } from '../../lib/pdf.mjs';
 import { unzipSync, strFromU8 } from '../../lib/fflate.mjs';
 import '../attachmentSupport.js';
 import { renderOdtPages } from './odtLayout.js';
@@ -9,6 +9,16 @@ import { presentationPageTexts, presentationText, readOdpPresentation, readPptxP
 const unsupportedAttachment = (message) => Object.assign(new Error(message), { code: 'UNSUPPORTED_ATTACHMENT' });
 
 GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.mjs');
+// One pdf.js worker serves every PDF while this document lives. Starting a worker
+// loads 1.3 MB of script and its WebAssembly decoders again for each file.
+let pdfWorker = null;
+const sharedPdfWorker = () => {
+  if (!pdfWorker || pdfWorker.destroyed) pdfWorker = new PDFWorker();
+  return pdfWorker;
+};
+// Longest edge of a rendered PDF page. An A4 page is 905 x 1280 pixels: typed text
+// stays legible, and vision models scale larger images down before reading them.
+const PDF_PAGE_LONGEST_EDGE = 1280;
 const { MAX_TEXT, MAX_IMAGES, MAX_EXPANDED_BYTES, bytesToBase64 } = MoodliaCorrectorAttachmentSupport;
 
 // PNG keeps typed text sharp but is huge for scans and photos: a noisy 1191x1684
@@ -36,7 +46,7 @@ const encodePageImage = (canvas) => {
 };
 
 const readPdf = async (bytes, signal, redact = null) => {
-  const task = getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true,
+  const task = getDocument({ data: bytes, worker: sharedPdfWorker(), isEvalSupported: false, useSystemFonts: true,
     standardFontDataUrl: chrome.runtime.getURL('lib/standard_fonts/'),
     cMapUrl: chrome.runtime.getURL('lib/cmaps/'), cMapPacked: true,
     wasmUrl: chrome.runtime.getURL('lib/wasm/'),
@@ -65,8 +75,8 @@ const readPdf = async (bytes, signal, redact = null) => {
       // Render every page: operator heuristics are not a reliable visual-content boundary.
       {
         if (images.length >= MAX_IMAGES) throw new Error('PDF exceeds the safe image extraction limit.');
-        const viewport = page.getViewport({ scale: 2 });
-        const scale = Math.min(2, 2400 / Math.max(viewport.width / 2, viewport.height / 2));
+        const viewport = page.getViewport({ scale: 1 });
+        const scale = Math.min(2, PDF_PAGE_LONGEST_EDGE / Math.max(viewport.width, viewport.height));
         const sizedViewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
         canvas.width = Math.ceil(sizedViewport.width);
