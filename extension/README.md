@@ -4,7 +4,7 @@ Chrome extension that extracts Moodle grading context, sends it directly to the 
 
 ## Status
 
-Implemented extension source, version `0.2.8`. The build is a prepared candidate; store submission and approval are separate. The extension fills editable Moodle fields and never saves the grading form.
+Implemented extension source, version `0.2.12`. The build is a prepared candidate; store submission and approval are separate. The extension fills editable Moodle fields and never saves the grading form.
 
 ## Getting started
 
@@ -77,7 +77,7 @@ proxy timeouts can still occur independently of this extension deadline.
 
 ### Manual and remembered-site activation
 
-Activation follows MoodlIA Rubrics: clicking the icon activates the current grader, while **Añadir sitio** saves installation-specific automatic activation. The popup contains only **Añadir sitio** and **Gestionar sitios**; all correction and AI controls live in the sidebar. Dynamic content scripts persist across browser restarts and are registered only for remembered Moodle assignment paths. **Gestionar sitios** lists saved Moodle installations, and **Quitar** unregisters the selected installation; the already-open corrector remains available until navigation/reload, and future pages require a click again. Repeated activation does not create duplicate panels/listeners. The popup also supports adding and managing saved sites outside grader pages.
+Activation follows MoodlIA Rubrics: clicking the icon activates the current grader, while **Añadir sitio** saves installation-specific automatic activation. The popup contains **Añadir sitio** and **Gestionar sitios**, a line saying whether the AI is connected and a **Configuración de IA** button that opens the options page; all correction controls live in the sidebar. Dynamic content scripts persist across browser restarts and are registered only for remembered Moodle assignment paths. **Gestionar sitios** lists saved Moodle installations, and **Quitar** unregisters the selected installation; the already-open corrector remains available until navigation/reload, and future pages require a click again. Repeated activation does not create duplicate panels/listeners. The popup also supports adding and managing saved sites outside grader pages.
 
 This is an activation policy, separate from the network permissions needed for selected AI services, authenticated Moodle file downloads, and signed storage redirects. Those existing network permissions are retained; automatic activation is not enabled on every HTTPS site.
 

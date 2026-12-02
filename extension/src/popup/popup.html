@@ -10,6 +10,10 @@
     <main>
       <h1>MoodlIA Corrector</h1>
       <p id="status" role="status" aria-live="polite">Comprobando la página actual...</p>
+      <div class="ai-status">
+        <p id="ai-status" role="status" aria-live="polite" data-state="checking"><span class="ai-status-dot" aria-hidden="true"></span><span id="ai-status-text">Comprobando la IA...</span></p>
+        <button id="open-ai-settings" class="secondary" type="button">Configuración de IA</button>
+      </div>
       <nav aria-label="Sitios de Moodle">
         <button id="add-site" type="button">Añadir sitio</button>
         <button id="manage-sites" class="secondary" type="button">Gestionar sitios</button>

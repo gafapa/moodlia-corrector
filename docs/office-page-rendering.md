@@ -132,7 +132,8 @@ anywhere until the page images and text join the normal evidence request.
    coloured text, are sent as text. Options → "DOCX and ODT page images" →
    "Every page" draws all pages.
 7. Each page to send is drawn into a canvas through an SVG `foreignObject` and encoded
-   like a PDF page. It uses the same resolution (1191 × 1685 pixels for A4).
+   like a PDF page, at 1191 × 1685 pixels for A4 (PDF pages are drawn at
+   905 × 1280).
    It is PNG; when the PNG exceeds 400,000 characters of base64 and a JPEG at
    quality 0.9 is under half that size (photos, scans), the JPEG is used; above
    1.2 MB of base64 it is JPEG at quality 0.9, 0.85 or 0.7. PDF pages follow

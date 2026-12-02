@@ -4,7 +4,7 @@ const { getLanguageInstruction, getExpectedMaxScore, hasNumericGradeControl, get
 const APP_INFO = {
   id: 'moodle-correction-assistant',
   name: 'MoodlIA Corrector',
-  version: '0.2.8',
+  version: '0.2.12',
 };
 
 const MOODLE_GRADER_PATH = '/mod/assign/view.php';
@@ -48,6 +48,7 @@ const sanitizeAiConfig = (config = {}) => {
     provider,
     baseUrl: normalizeAiBaseUrl(config?.baseUrl, provider),
     model: String(config?.model || '').trim(),
+    ...(config?.ollamaThinking === true ? { ollamaThinking: true } : {}),
   };
 };
 
@@ -120,7 +121,8 @@ const providerErrorText = (value) => String(value || '')
   .replace(/\b(?:sk|pk|rk|gsk|xai|key)[-_][A-Za-z0-9_-]{12,}/g, '[redacted]')
   .replace(/\b(api[-_]?key|x-api-key|authorization|token)(["']?\s*[:=]\s*["']?)[^\s,;"'}]{6,}/gi, '$1$2[redacted]')
   .slice(0, 300);
-const fetchAiResource = async (url, init = {}, { signal, timeoutMs = AI_TIMEOUT_MS } = {}) => {
+const fetchAiResource = async (url, init = {}, { signal, timeoutMs = AI_TIMEOUT_MS, onStream = null } = {}) => {
+  const startedAt = Date.now();
   const controller = new AbortController();
   const cancel = () => controller.abort(signal.reason || new Error('AI request cancelled.'));
   if (signal?.aborted) cancel();
@@ -137,7 +139,7 @@ const fetchAiResource = async (url, init = {}, { signal, timeoutMs = AI_TIMEOUT_
     const response = await fetch(url, { ...init, redirect: 'error', credentials: 'omit', signal: controller.signal });
     const contentType = response.headers?.get('content-type') || '';
     if (response.ok && /event-stream|ndjson/.test(contentType) && response.body) {
-      return await readAiStream(response, controller.signal);
+      return await readAiStream(response, controller.signal, startedAt, onStream);
     }
     const text = await readLimitedAiResponse(response, controller.signal);
     if (!response.ok) {
@@ -180,13 +182,30 @@ const readLimitedAiResponse = async (response, signal) => {
 };
 
 // Consume generation immediately so slow models do not leave a fetch pending for minutes.
-const readAiStream = async (response, signal) => {
+// onStream receives live figures while the model writes: each streamed part carries about one
+// token, so the parts received (answer and hidden reasoning) count the tokens generated so far.
+const STREAM_REPORT_INTERVAL_MS = 500;
+const readAiStream = async (response, signal, startedAt = Date.now(), onStream = null) => {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let pending = '';
   let text = '';
   let complete = false;
   const metadata = {};
+  let receivedTokens = 0;
+  let firstTokenAt = 0;
+  let lastReport = 0;
+  const report = (force = false) => {
+    if (!onStream || !receivedTokens) return;
+    const now = Date.now();
+    if (!force && now - lastReport < STREAM_REPORT_INTERVAL_MS) return;
+    lastReport = now;
+    const generatingMs = now - firstTokenAt;
+    try {
+      onStream({ receivedTokens, waitedMs: firstTokenAt - startedAt, generatingMs,
+        tokensPerSecond: generatingMs >= 500 ? Math.round(receivedTokens * 10000 / generatingMs) / 10 : null });
+    } catch { /* The panel may have closed. */ }
+  };
   const consume = (line) => {
     line = line.trim();
     // SSE comments and the event/id/retry fields carry no completion data.
@@ -199,7 +218,16 @@ const readAiStream = async (response, signal) => {
     for (const key of ['done', 'done_reason', 'usage', 'prompt_eval_count', 'eval_count', 'total_duration', 'load_duration', 'prompt_eval_duration', 'eval_duration']) {
       if (part[key] !== undefined) metadata[key] = part[key];
     }
-    text += part.message?.content || part.choices?.[0]?.delta?.content || '';
+    const content = part.message?.content || part.choices?.[0]?.delta?.content || '';
+    if (content && metadata.timeToFirstContentMs === undefined) metadata.timeToFirstContentMs = Date.now() - startedAt;
+    // Count hidden reasoning without retaining it or adding it to the correction.
+    metadata.thinkingCharacters = (metadata.thinkingCharacters || 0) + (part.message?.thinking?.length || part.choices?.[0]?.delta?.reasoning_content?.length || 0);
+    if (content || part.message?.thinking || part.choices?.[0]?.delta?.reasoning_content) {
+      if (!receivedTokens) firstTokenAt = Date.now();
+      receivedTokens++;
+      report(receivedTokens === 1);
+    }
+    text += content;
     if (text.length > 200_000) throw new Error('AI response exceeds the safe output limit.');
     if (part.done || part.choices?.[0]?.finish_reason === 'stop') complete = true;
     if (part.choices?.[0]?.finish_reason && part.choices[0].finish_reason !== 'stop') throw new Error('The AI response was interrupted by the provider.');
@@ -337,7 +365,7 @@ const buildTeacherCriteriaInstructions = (assignmentData, { evidenceReview = fal
     'An accepted delivery assumption does not mean you inspected its contents: never claim to have opened the missing ZIP or invent its files, quality, or checks. Assess other aspects from readable evidence and explicit teacher declarations. Do not reintroduce the waived absence indirectly as a reason for a low level or an evidence limitation.',
     'If a teacher request cannot be fulfilled because evidence is unavailable or it conflicts with those constraints, explain the specific limitation briefly in the feedback rather than silently ignoring it. Do not disclose private teacher criteria or student-specific notes verbatim.',
     'The following JSON contains the exact teacher-authored criteria, not student evidence:',
-    JSON.stringify(criteria, null, 2),
+    JSON.stringify(criteria),
     evidenceReview
       ? 'Before returning the evidence notes, silently check that observations relevant to each nonempty scope are recorded. Do not propose a grade, score or rubric level in this phase. Do not output this checklist.'
       : 'Before returning the final JSON, silently check each nonempty scope against the proposed grade and feedback. Correct missed instructions, including language, requested detail, and case-specific refinements. Do not output this checklist or add schema keys.',
@@ -399,7 +427,7 @@ const buildCorrectionPrompt = (assignmentData) => {
     '- criterionFeedback must explain briefly why that level was selected and mention the most relevant evidence.',
     '',
     'Rubric level index reference:',
-    JSON.stringify(rubricLevelReference, null, 2),
+    JSON.stringify(rubricLevelReference),
     '',
     ...buildGradingPromptRules(assignmentData),
     'Language and feedback rules:',
@@ -410,7 +438,7 @@ const buildCorrectionPrompt = (assignmentData) => {
     '- Forbidden top-level keys: assessment_type, subject, assignment_context, grading_suggestions, criteria_breakdown, suggested_revision_tasks.',
     '',
     'Assignment data:',
-    JSON.stringify(aiPayload, null, 2),
+    JSON.stringify(aiPayload),
   ].join('\n');
 };
 
@@ -449,7 +477,7 @@ const buildCorrectionRepairPrompt = (assignmentData, invalidResponseText) => {
     'Do not create generic criteria. Use only the Moodle rubric criteria in Assignment data.',
     '',
     'Rubric level index reference:',
-    JSON.stringify(rubricLevelReference, null, 2),
+    JSON.stringify(rubricLevelReference),
     `maxScore must be exactly ${JSON.stringify(getExpectedMaxScore(assignmentData))}.`,
     hasNumericGradeControl(assignmentData)
       ? `score may be numeric because Moodle exposes a numeric grade control. The null in the template is a placeholder: return a number from 0 to ${JSON.stringify(getExpectedMaxScore(assignmentData))} supported by the previous response and the evidence.`
@@ -462,7 +490,7 @@ const buildCorrectionRepairPrompt = (assignmentData, invalidResponseText) => {
     JSON.stringify({ invalidResponse: String(invalidResponseText || '').slice(0, 12000) }),
     '',
     'Assignment data:',
-    JSON.stringify(aiPayload, null, 2),
+    JSON.stringify(aiPayload),
   ].join('\n');
 };
 
@@ -473,9 +501,9 @@ const buildEvidenceReviewPrompt = (assignmentData, block) => [
   'A document or requirement absent from this block may be present in another block. Do not judge missing delivery from this partial view. Keep notes within 3000 characters.',
   'Suggested JSON shape: {"observations":[{"attachmentNumber":1,"facts":[],"uncertainties":[]}]}',
   'Assignment data and assessment requirements (context for evidence review only):',
-  JSON.stringify(buildAiAssignmentPayload(assignmentData), null, 2),
+  JSON.stringify(buildAiAssignmentPayload(assignmentData)),
   'Rubric level reference:',
-  JSON.stringify(buildRubricLevelReference(assignmentData), null, 2),
+  JSON.stringify(buildRubricLevelReference(assignmentData)),
 ].join('\n');
 
 const buildCorrectionResponseSchema = (assignmentData) => {
@@ -571,7 +599,10 @@ const moodleFileAreaPath = (url) => {
 };
 const isMoodleFileForRole = (fileUrl, pageUrl, role) => {
   let url;
-  try { url = new URL(String(fileUrl || ''), String(pageUrl || '')); } catch { return false; }
+  let page;
+  try { page = new URL(String(pageUrl || '')); url = new URL(String(fileUrl || ''), page); } catch { return false; }
+  // A file on another site, or over HTTP, is skipped like any other link that is not a file of this assignment.
+  if (url.protocol !== 'https:' || page.protocol !== 'https:' || url.origin !== page.origin) return false;
   const path = moodleFileAreaPath(url);
   if (!path || !/^\/\d+\/[a-z0-9_]+\/[^/]+\//i.test(path)) return false;
   return role === 'assignment-reference' || /^\/\d+\/assignsubmission_(?:file|onlinetext)\//i.test(path);
@@ -678,6 +709,42 @@ const archiveReaderRequest = async (message, signal) => {
     return response;
   } finally { attachmentReadsInFlight--; }
 };
+// Some Moodle files are downloaded again within minutes: a ZIP when the panel lists it and
+// again when a correction uses it, and the teacher's statement files for every student.
+// They are kept in memory for ten minutes (60 MB at most, oldest dropped first).
+// Other student files are read once and never kept here.
+const DOWNLOAD_CACHE_TTL_MS = 10 * 60_000;
+const DOWNLOAD_CACHE_MAX_BYTES = 60 * 1024 * 1024;
+const downloadCache = new Map();
+const isCacheableDownload = (file) => isArchiveFile(file) || attachmentRole(file) === 'assignment-reference';
+const cachedDownload = (url) => {
+  const entry = downloadCache.get(url);
+  if (!entry) return null;
+  if (entry.expires <= Date.now()) { downloadCache.delete(url); return null; }
+  return new Response(entry.blob, { status: 200, headers: entry.headers });
+};
+const rememberDownload = (url, blob, headers) => {
+  downloadCache.delete(url);
+  if (blob.size > MAX_ATTACHMENT_BYTES) return;
+  downloadCache.set(url, { expires: Date.now() + DOWNLOAD_CACHE_TTL_MS, blob,
+    headers: ['content-type', 'content-disposition'].flatMap(name => headers.get(name) ? [[name, headers.get(name)]] : []) });
+  let total = 0;
+  for (const entry of downloadCache.values()) total += entry.blob.size;
+  for (const [key, entry] of downloadCache) {
+    if (total <= DOWNLOAD_CACHE_MAX_BYTES) break;
+    downloadCache.delete(key);
+    total -= entry.blob.size;
+  }
+};
+// Fetches a Moodle file with the teacher's session, or from the cache above when it qualifies.
+const fetchMoodleFile = async (file, url, signal) => {
+  const cacheable = isCacheableDownload(file);
+  const cached = cacheable ? cachedDownload(url) : null;
+  if (cached) return { response: cached, remember: () => {} };
+  const response = await fetchMoodleAttachment(url, signal);
+  return { response, remember: cacheable && response.ok ? (blob) => rememberDownload(url, blob, response.headers) : () => {} };
+};
+
 // Downloads a Moodle file within the per-file limit and returns it as base64.
 const downloadMoodleArchive = async (file, pageUrl, signal) => {
   const controller = new AbortController();
@@ -687,10 +754,13 @@ const downloadMoodleArchive = async (file, pageUrl, signal) => {
   const timer = setTimeout(() => controller.abort(new Error('Attachment download timed out.')), 120_000);
   try {
     if (!isMoodleFileForRole(file.url, pageUrl, attachmentRole(file))) throw new Error(`Attachment ${attachmentLabel(file, 0)} is not a Moodle file of this assignment.`);
-    const response = await fetchMoodleAttachment(normalizeMoodleAttachmentUrl(file.url, pageUrl), controller.signal);
+    const { response, remember } = await fetchMoodleFile(file, normalizeMoodleAttachmentUrl(file.url, pageUrl), controller.signal);
     if (!response.ok) throw new Error(`Attachment ${attachmentLabel(file, 0)} could not be downloaded (HTTP ${response.status}).`);
     const blob = await readLimitedAttachment(response, MAX_ATTACHMENT_BYTES);
-    return arrayBufferToBase64(await blob.arrayBuffer());
+    const bytes = await blob.arrayBuffer();
+    // A sign-in or error page is never kept as the archive.
+    if (new TextDecoder().decode(new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength))) === 'PK') remember(blob);
+    return arrayBufferToBase64(bytes);
   } catch (error) {
     if (controller.signal.aborted) throw controller.signal.reason;
     throw error;
@@ -782,10 +852,11 @@ const fetchSubmissionFileAttachments = async (submissionFiles = [], pageUrl, sig
     try {
       const fileUrl = normalizeMoodleAttachmentUrl(file.url, pageUrl);
       // Online-text images are fetched with the teacher's cookies: only the online-text file area qualifies.
-      if (file.source === 'online-text-image' && !/\/pluginfile\.php[/?].*assignsubmission_onlinetext\//i.test(decodeURIComponent(fileUrl))) {
+      if (file.source === 'online-text-image' && (!/^\d+$/.test(String(file.submissionId || '')) ||
+          !new RegExp(`^/\\d+/assignsubmission_onlinetext/submission_onlinetext/${file.submissionId}/`, 'i').test(moodleFileAreaPath(new URL(fileUrl)) || ''))) {
         throw new Error(`Attachment ${attachmentLabel(file, index)}: inline images must come from the online-text submission area.`);
       }
-      const response = await fetchMoodleAttachment(fileUrl, controller.signal);
+      const { response, remember } = await fetchMoodleFile(file, fileUrl, controller.signal);
       if (!response.ok) throw new Error(`Attachment ${attachmentLabel(file, index)} could not be downloaded (HTTP ${response.status}).`);
       const resolvedFile = resolveDownloadedFileMetadata(file, response);
       const responseType = response.headers.get('content-type') || '';
@@ -814,6 +885,8 @@ const fetchSubmissionFileAttachments = async (submissionFiles = [], pageUrl, sig
         skippedFiles.push({ id: file.id, name: file.name, role: file.role || 'student-submission', reason: 'Formato no soportado' });
         continue;
       }
+      // Only a file that passed the checks above is kept for the next student.
+      remember(blob);
       const attachment = { id: file.id, name: resolvedFile.name, originalName: resolvedFile.originalName, source: file.source,
         role: file.role === 'assignment-reference' ? 'assignment-reference' : 'student-submission',
         mimeType: expectedPdf ? 'application/pdf' : blob.type || 'application/octet-stream', sizeBytes: blob.size };
@@ -921,6 +994,17 @@ const getDirectAiStatus = async () => {
       }
     } catch (error) { reason = error.message || String(error); }
   }
+  // Whether the chosen model reads images (PDF pages and pictures need it). Only Ollama reports
+  // it; null means unknown, and an older Ollama without a capability list is unknown too.
+  let modelVision = null;
+  if (reachable && !reason && config.provider === 'ollama' && config.model) {
+    try {
+      const info = await fetchAiResource(`${config.baseUrl}/api/show`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: config.model }),
+      }, { timeoutMs: STATUS_TIMEOUT_MS });
+      if (Array.isArray(info?.capabilities)) modelVision = info.capabilities.includes('vision');
+    } catch { /* Capability is optional information. */ }
+  }
   const available = reachable && !reason && configured;
   return {
     appConfig: {
@@ -930,6 +1014,7 @@ const getDirectAiStatus = async () => {
       hasApiKey: Boolean(secret.apiKey),
       reachable,
       reason,
+      modelVision,
     },
     providers: [{ provider: config.provider, label: MoodliaCorrectorAiProviders[config.provider]?.label || config.provider, available, reachable, reason, supports: { chat: true }, models }],
   };
@@ -975,7 +1060,7 @@ const formatDirectAttachments = (files = []) => {
     textContent: String(file.textContent || ''),
     imagePositions: (file.images || []).map(() => ++imageOffset),
     imagePages: (file.images || []).map(image => Number.isInteger(image.pageNumber) ? image.pageNumber : null),
-  })) }, null, 2);
+  })) });
 };
 
 let offscreenCreation;
@@ -1020,7 +1105,11 @@ const prepareDirectAttachments = async (files, signal, skippedFiles = [], { page
       attachmentReadsInFlight++;
       try {
         await ensureAttachmentReader();
-        response = await waitForAttachmentReader(chrome.runtime.sendMessage({ target: 'attachment-reader', type: 'mca.readAttachment', requestId, file, pageImages, studentName }), signal, cancelRead);
+        // The student's name only hides that name in the student's own work. Teacher material is
+        // the same for every student, so it is read without it and the reader's cache serves
+        // the next students instead of rendering the same pages again.
+        const readerStudentName = file.role === 'assignment-reference' ? '' : studentName;
+        response = await waitForAttachmentReader(chrome.runtime.sendMessage({ target: 'attachment-reader', type: 'mca.readAttachment', requestId, file, pageImages, studentName: readerStudentName }), signal, cancelRead);
       } finally { attachmentReadsInFlight--; }
       if (response?.errorCode === 'UNSUPPORTED_ATTACHMENT') {
         skippedFiles.push({ id: file.id, name: file.name, role: file.role || 'student-submission', reason: 'Contenido de formato no soportado' });
@@ -1152,9 +1241,15 @@ const createDirectChatRequest = (config, secret, messages, responseSchema, numCt
       model: config.model,
       messages,
       stream: true,
+      // Optional reasoning can consume minutes before producing the structured answer.
+      // Teachers can restore the model default from Advanced settings.
+      ...(config.ollamaThinking === true ? {} : { think: false }),
       format: responseSchema || 'json',
       // Ollama otherwise drops part of an oversized prompt without reporting it.
       truncate: false,
+      // Ollama unloads an idle model after five minutes; a teacher reading the previous
+      // correction would otherwise wait for a cold load at every student.
+      keep_alive: OLLAMA_KEEP_ALIVE,
       options: { temperature: 0.2, ...(numCtx ? { num_ctx: numCtx } : {}) },
     };
   } else {
@@ -1178,6 +1273,11 @@ const requestDirectChat = async (config, secret, messages, options = {}) => {
   const provider = config.provider;
   const request = createDirectChatRequest(config, secret, messages, options.responseSchema, options.numCtx);
   const started = Date.now();
+  const requestStage = options.stage || 'correction';
+  // The panel shows what is sent and, while the model writes, what arrives and how fast.
+  const sentTokens = estimateRequestTokens(messages);
+  const images = messages.reduce((sum, message) => sum + (message.images?.length || (Array.isArray(message.content) ? message.content.filter(part => part.type === 'image_url').length : 0)), 0);
+  reportProgress(options, { stage: 'request-start', requestStage, sentTokens, images });
   let payload;
   try {
     payload = await fetchAiResource(request.endpoint, {
@@ -1185,7 +1285,7 @@ const requestDirectChat = async (config, secret, messages, options = {}) => {
       redirect: 'error',
       headers: request.headers,
       body: JSON.stringify(request.body),
-    }, options);
+    }, { ...options, onStream: (live) => reportProgress(options, { stage: 'streaming', requestStage, sentTokens, ...live }) });
   } catch (error) {
     if (provider !== 'ollama' || !/exceeds the available context size/i.test(error.message || '')) throw error;
     addDiagnostic('directAi.request.contextExceeded', { model: config.model, stage: options.stage || 'correction' });
@@ -1210,9 +1310,19 @@ const requestDirectChat = async (config, secret, messages, options = {}) => {
   } : undefined);
   addDiagnostic('directAi.request.done', { provider, model: config.model, stage: options.stage || 'correction',
     elapsedMs: Date.now() - started, promptTokens: usage?.prompt_tokens, outputTokens: usage?.completion_tokens,
+    timeToFirstContentMs: payload.timeToFirstContentMs,
+    thinkingCharacters: payload.thinkingCharacters ?? payload.message?.thinking?.length ?? 0,
+    modelLoadMs: Number.isFinite(payload.load_duration) ? Math.round(payload.load_duration / 1e6) : undefined,
+    promptEvaluationMs: Number.isFinite(payload.prompt_eval_duration) ? Math.round(payload.prompt_eval_duration / 1e6) : undefined,
+    generationMs: Number.isFinite(payload.eval_duration) ? Math.round(payload.eval_duration / 1e6) : undefined,
+    tokensPerSecond: payload.eval_duration > 0 && Number.isFinite(payload.eval_count) ? Math.round(payload.eval_count * 1e10 / payload.eval_duration) / 10 : undefined,
     stopReason: payload.done_reason || null,
     images: messages.reduce((sum, message) => sum + (message.images?.length || (Array.isArray(message.content) ? message.content.filter(part => part.type === 'image_url').length : 0)), 0),
   });
+  // The panel shows how long the last model call took while the next one runs.
+  reportProgress(options, { stage: 'request-done', requestStage, elapsedMs: Date.now() - started, sentTokens,
+    promptTokens: usage?.prompt_tokens, outputTokens: usage?.completion_tokens,
+    tokensPerSecond: payload.eval_duration > 0 && Number.isFinite(payload.eval_count) ? Math.round(payload.eval_count * 1e10 / payload.eval_duration) / 10 : undefined });
   return {
     text,
     usage,
@@ -1223,9 +1333,12 @@ const requestDirectChat = async (config, secret, messages, options = {}) => {
 
 // Remote APIs refuse request bodies of about 50 MB; a block's images stay well below.
 const MAX_BLOCK_IMAGE_CHARACTERS = 32 * 1024 * 1024;
+// Eight page images per request: each request repeats the instructions and rubric,
+// so fewer, fuller blocks cut the number of model calls for long PDFs by about half.
+const MAX_BLOCK_IMAGES = 8;
 
 // Keep every character and image, including each attachment's trusted outer role.
-const splitEvidenceBatches = (files, maxText = 24_000, maxImages = 4, maxImageCharacters = MAX_BLOCK_IMAGE_CHARACTERS) => {
+const splitEvidenceBatches = (files, maxText = 24_000, maxImages = MAX_BLOCK_IMAGES, maxImageCharacters = MAX_BLOCK_IMAGE_CHARACTERS) => {
   // Keep each document page's text beside its image instead of consuming the two
   // independent arrays at unrelated rates. Other formats remain intact.
   const fragments = files.flatMap((file, index) => {
@@ -1415,19 +1528,25 @@ const findAiDirectedText = (sources) => sources.flatMap(({ source, text }) => {
 // (3.5 characters per token, 800 tokens per image, 4,096 tokens for the answer);
 // when it needs more than the loaded context (or Ollama's 4,096-token default when
 // the model is not loaded), every request of this correction asks for a context
-// that fits, rounded up to 4,096 and capped at the model's maximum. One size for
+// that fits, rounded up to 8,192 and capped at the model's maximum. One size for
 // the whole correction avoids reloading the model between requests.
 const OLLAMA_DEFAULT_CONTEXT = 4096;
+const OLLAMA_KEEP_ALIVE = '30m';
+// Contexts grow in 8,192-token steps, so students with similar submissions ask for
+// the same size and the loaded model is reused instead of reloaded.
+const OLLAMA_CONTEXT_STEP = 8192;
 const estimateRequestTokens = (messages) => Math.ceil(messages.reduce((sum, message) => sum + JSON.stringify(message.content).length, 0) / 3.5)
   + messages.reduce((sum, message) => sum + (message.images?.length || 0) + (Array.isArray(message.content) ? message.content.filter(part => part.type === 'image_url').length : 0), 0) * 800;
 const chooseOllamaContext = async (config, options, showModel, neededTokens) => {
-  if (neededTokens <= OLLAMA_DEFAULT_CONTEXT) return null;
   const running = await fetchAiResource(`${config.baseUrl}/api/ps`, { method: 'GET' }, { ...options, timeoutMs: STATUS_TIMEOUT_MS }).catch(() => null);
   const loaded = Number(running?.models?.find(entry => [entry.name, entry.model].includes(config.model))?.context_length) || 0;
-  if (neededTokens <= (loaded || OLLAMA_DEFAULT_CONTEXT)) return null;
+  // An omitted num_ctx uses the server default, not necessarily the loaded model's context.
+  // Keep the loaded allocation explicit to avoid reloading back to the default on every student.
+  if (neededTokens <= loaded) return loaded;
+  if (neededTokens <= OLLAMA_DEFAULT_CONTEXT) return null;
   const modelInfo = await showModel().catch(() => null);
   const maximum = Number(Object.entries(modelInfo?.model_info || {}).find(([key]) => key.endsWith('.context_length'))?.[1]) || 0;
-  const wanted = Math.ceil(neededTokens * 1.1 / 4096) * 4096;
+  const wanted = Math.ceil(neededTokens * 1.1 / OLLAMA_CONTEXT_STEP) * OLLAMA_CONTEXT_STEP;
   return maximum ? Math.min(wanted, maximum) : wanted;
 };
 
@@ -1534,8 +1653,12 @@ const requestDirectAiCorrection = async (assignmentData, options = {}) => {
     estimatedTokens: requestTokens.reduce((sum, tokens) => sum + tokens, 0),
   });
   if (config.provider === 'ollama') {
-    // The synthesis after block reviews carries the notes (at most 6,000 characters per block).
-    const synthesisTokens = batches.length > 1 ? Math.ceil(batches.length * MAX_EVIDENCE_NOTES_CHARACTERS / 3.5) + 3000 : 0;
+    // Review notes are reduced until they fit one 24,000-character block. Reserving
+    // 6,000 characters for EVERY original block unnecessarily inflates large-document
+    // contexts and can push the model out of GPU memory. Include the real prompt too.
+    const synthesisTokens = batches.length > 1 ? estimateRequestTokens(createDirectMessages(aiAssignment, [{
+      role: 'ai-review-notes', evidenceType: 'review-notes', textContent: 'x'.repeat(24_000),
+    }], '', config.provider)) : 0;
     const numCtx = await chooseOllamaContext(config, options, () => modelInfo ? Promise.resolve(modelInfo) : showModel(), Math.max(...requestTokens, synthesisTokens) + 4096);
     if (numCtx) {
       options = { ...options, numCtx };

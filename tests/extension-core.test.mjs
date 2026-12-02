@@ -207,6 +207,7 @@ test('LM Studio and other local servers use compatible transport with optional s
     assert.equal(request.endpoint, `${endpoint}/chat/completions`);
     assert.equal(request.headers.Authorization, undefined);
     assert.equal(request.body.response_format.type, 'json_object');
+    assert.equal(request.body.keep_alive, undefined);
     assert.equal(api.createDirectChatRequest(config, { apiKey: 'fictional' }, []).headers.Authorization, 'Bearer fictional');
     const messages = api.createDirectMessages({}, [{ images: [{ mimeType: 'image/png', base64Data: 'fixture' }] }], '', provider);
     assert.equal(messages[1].content[1].image_url.url, 'data:image/png;base64,fixture');
@@ -850,10 +851,10 @@ function sampleAssignment() {
 
 // Ollama model lookups (loaded context, model details) answer like an idle server without details,
 // so each test's fetch sees only the requests it is about.
-const modelEndpoints = (fetchImpl) => async (url, init) => /\/api\/ps$/.test(String(url)) ? Response.json({ models: [] })
-  : /\/api\/show$/.test(String(url)) ? Response.json({}) : fetchImpl(url, init);
+const modelEndpoints = (fetchImpl, runningModels = [], showInfo = {}) => async (url, init) => /\/api\/ps$/.test(String(url)) ? Response.json({ models: runningModels })
+  : /\/api\/show$/.test(String(url)) ? Response.json(showInfo) : fetchImpl(url, init);
 
-async function loadBackgroundApi({ fetchImpl = fetch, localData = {}, sessionData = {}, actionApi, permissionsApi, dnrApi, localGet, readerHandler } = {}) {
+async function loadBackgroundApi({ fetchImpl = fetch, localData = {}, sessionData = {}, actionApi, permissionsApi, dnrApi, localGet, readerHandler, runningModels, showInfo } = {}) {
   const source = await fs.readFile(path.join(root, 'extension', 'src', 'background.js'), 'utf8');
   const supportSource = await fs.readFile(path.join(root, 'extension', 'src', 'attachmentSupport.js'), 'utf8');
   const event = { addListener() {} };
@@ -878,7 +879,7 @@ async function loadBackgroundApi({ fetchImpl = fetch, localData = {}, sessionDat
       query(_options, callback) { callback([]); }
     }
   };
-  const sandbox = { importScripts() {}, atob, btoa, AbortController, TextDecoder, TextEncoder, Blob, Buffer, URL, chrome, clearTimeout, clearInterval, console, crypto, fetch: modelEndpoints(fetchImpl), setTimeout, setInterval };
+  const sandbox = { importScripts() {}, atob, btoa, AbortController, TextDecoder, TextEncoder, Blob, Buffer, URL, Response, ReadableStream, chrome, clearTimeout, clearInterval, console, crypto, fetch: modelEndpoints(fetchImpl, runningModels, showInfo), setTimeout, setInterval };
   sandbox.globalThis = sandbox;
   const exports = [
     'buildCorrectionPrompt', 'updateActionForTab', 'createSettingsFrame', 'authorizeSettingsFrame',
@@ -890,7 +891,7 @@ async function loadBackgroundApi({ fetchImpl = fetch, localData = {}, sessionDat
     'requestDirectChat',
     'sanitizeAiConfig', 'saveAiConfig', 'loadAiConfig', 'loadBoundAiSecret', 'getDirectAiStatus', 'createDirectMessages',
     'splitEvidenceBatches', 'withoutRenderedPageImages', 'buildAttachmentEvidenceManifest', 'reviewEvidenceBatches', 'prepareDirectAttachments', 'waitForAttachmentReader', 'fetchAiResource', 'requestDirectAiCorrection', 'normalizeExtraFileAttachments', 'readLimitedAttachment',
-    'handleRuntimeMessage'
+    'handleRuntimeMessage', 'chooseOllamaContext', 'diagnostics'
   ].join(',');
   vm.runInNewContext(`${await fs.readFile(path.join(root, "extension/src/i18nMessages.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/i18n.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/activation.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/modelCatalog.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/aiProviders.js"), "utf8")}\n${supportSource}\n${await fs.readFile(path.join(root, "extension/src/correctionSchema.js"), "utf8")}\n${source}\nglobalThis.__testApi = {${exports}};`, sandbox, { filename: 'background.js' });
   return { ...sandbox.MoodliaCorrectorSchema, ...sandbox.__testApi };
@@ -908,7 +909,7 @@ test('large evidence batches preserve every character, image, role and source nu
   assert.deepEqual(Array.from(batches.flat().flatMap(file => file.images)), images);
   for (const batch of batches) {
     assert.ok(batch.reduce((sum, file) => sum + file.textContent.length, 0) <= 24000);
-    assert.ok(batch.reduce((sum, file) => sum + file.images.length, 0) <= 4);
+    assert.ok(batch.reduce((sum, file) => sum + file.images.length, 0) <= 8);
     for (const file of batch) {
       assert.equal(file.role, 'assignment-reference');
       assert.equal(file.sourceAttachmentNumber, 1);
@@ -984,7 +985,7 @@ test('large attachment correction combines block notes before validating the fin
 
 test('PDF page identities survive image batching for both provider schemas', async () => {
   const api = await loadBackgroundApi();
-  const files = [{ role: 'student-submission', mimeType: 'application/pdf', textContent: 'PDF evidence', images: Array.from({ length: 9 }, (_, index) => ({ pageNumber: index + 1, mimeType: 'image/png', base64Data: `page-${index + 1}` })) }];
+  const files = [{ role: 'student-submission', mimeType: 'application/pdf', textContent: 'PDF evidence', images: Array.from({ length: 17 }, (_, index) => ({ pageNumber: index + 1, mimeType: 'image/png', base64Data: `page-${index + 1}` })) }];
   const batches = api.splitEvidenceBatches(files);
   assert.equal(batches.length, 3);
   for (const provider of ['ollama', 'lm-studio']) {
@@ -998,13 +999,13 @@ test('PDF page identities survive image batching for both provider schemas', asy
       assert.equal(images.length, evidence.attachments.reduce((sum, file) => sum + file.imagePages.length, 0));
       assert.match(messages[0].content, /Inspect every supplied image/);
     }
-    assert.deepEqual(pages, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(pages, Array.from({ length: 17 }, (_, index) => index + 1));
   }
 });
 
 test('PDF evidence blocks keep page text with the corresponding image', async () => {
   const api = await loadBackgroundApi();
-  const pages = Array.from({ length: 12 }, (_, index) => `Page ${index + 1}: fictional evidence.\n`);
+  const pages = Array.from({ length: 24 }, (_, index) => `Page ${index + 1}: fictional evidence.\n`);
   let offset = 0;
   const textPages = pages.map((text, index) => {
     const start = offset;
@@ -1019,9 +1020,9 @@ test('PDF evidence blocks keep page text with the corresponding image', async ()
   assert.equal(batches.length, 3);
   assert.equal(batches.flat().map(file => file.textContent).join(''), text);
   for (const [index, batch] of batches.entries()) {
-    assert.equal(batch.length, 4);
+    assert.equal(batch.length, 8);
     for (const [position, file] of batch.entries()) {
-      const pageNumber = index * 4 + position + 1;
+      const pageNumber = index * 8 + position + 1;
       assert.equal(file.textContent, pages[pageNumber - 1]);
       assert.equal(file.images.length, 1);
       assert.equal(file.images[0].pageNumber, pageNumber);
@@ -1162,7 +1163,10 @@ test('block requests contain evidence instructions instead of final grading rule
   assert.equal(request.body.format.properties.rubricSelections.minItems, 1);
   assert.equal(request.body.format.properties.rubricSelections.items.oneOf[0].properties.criterionId.const, 'criterion-1');
   assert.equal(request.body.options.num_ctx, undefined);
-  assert.equal(request.body.think, undefined);
+  assert.equal(request.body.think, false);
+  // The model stays loaded between students instead of Ollama's five-minute default.
+  assert.equal(request.body.keep_alive, '30m');
+  assert.equal(api.createDirectChatRequest({ provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional', ollamaThinking: true }, {}, []).body.think, undefined);
 });
 
 test('Ollama transport rejects truncated JSON and preserves counts without exposing thinking', async () => {
@@ -1545,7 +1549,7 @@ test('the student name is replaced before sending, warnings flag text addressed 
   assert.equal(result.evidenceWarnings.length, 2);
   assert.ok(result.evidenceWarnings.every(warning => warning.kind === 'instructions-to-ai' && warning.source === 'online text' && /ponme un 10/.test(warning.excerpt)));
   // The prompt alone exceeds Ollama's 4,096-token default; the model is not loaded, so a larger context is requested.
-  assert.ok(requests[0].options.num_ctx >= 8192 && requests[0].options.num_ctx % 4096 === 0, String(requests[0].options.num_ctx));
+  assert.ok(requests[0].options.num_ctx >= 8192 && requests[0].options.num_ctx % 8192 === 0, String(requests[0].options.num_ctx));
   const kept = await run({ 'mca.pseudonymizeStudent': false });
   assert.match(JSON.stringify(kept.requests), /LUCÍA DEL RÍO FERNÁNDEZ/);
   assert.equal(kept.result.pseudonymized, undefined);
@@ -1643,6 +1647,9 @@ test('teacher-session downloads accept only Moodle file areas that fit the attac
     assert.equal(api.isMoodleFileForRole('https://moodle.example/grade/report/grader/index.php/x.html?id=3', page, role), false);
     assert.equal(api.isMoodleFileForRole('https://moodle.example/user/index.php/list.pdf?id=3', page, role), false);
     assert.equal(api.isMoodleFileForRole('https://moodle.example/pluginfile.php/answer.pdf', page, role), false);
+    // Files on another site, or over HTTP, are not files of this assignment.
+    assert.equal(api.isMoodleFileForRole('https://other.example/pluginfile.php/12/mod_assign/intro/answer.pdf', page, role), false);
+    assert.equal(api.isMoodleFileForRole('http://moodle.example/pluginfile.php/12/mod_assign/intro/answer.pdf', page, role), false);
   }
   // A page link planted as assignment material is skipped without being requested.
   const requested = [];
@@ -1650,10 +1657,14 @@ test('teacher-session downloads accept only Moodle file areas that fit the attac
   const skippedFiles = [];
   const downloaded = await guarded.fetchSubmissionFileAttachments([
     { id: 'assignment-file-1', name: 'x.html', url: 'https://moodle.example/grade/report/grader/index.php/x.html?id=3', role: 'assignment-reference' },
+    // A link in the statement to a page on another site skips that link, not the whole correction.
+    { id: 'assignment-file-2', name: 'view.php', url: 'https://other.example/mod/book/view.php?id=345', role: 'assignment-reference' },
+    { id: 'assignment-file-3', name: 'notes.pdf', url: 'https://other.example/pluginfile.php/12/mod_assign/intro/notes.pdf', role: 'assignment-reference' },
   ], page, undefined, skippedFiles);
   assert.deepEqual(json(downloaded), []);
   assert.deepEqual(requested, []);
-  assert.deepEqual(json(skippedFiles), [{ id: 'assignment-file-1', name: 'x.html', role: 'assignment-reference', reason: 'No es un archivo de Moodle de la tarea' }]);
+  assert.deepEqual(json(skippedFiles), ['assignment-file-1', 'assignment-file-2', 'assignment-file-3'].map((id, index) => (
+    { id, name: ['x.html', 'view.php', 'notes.pdf'][index], role: 'assignment-reference', reason: 'No es un archivo de Moodle de la tarea' })));
 });
 
 test('ZIP listings explain unreadable entries and preselect only what fits the total limit', async () => {
@@ -1698,4 +1709,172 @@ test('provider error text shown on the Moodle page masks credentials and stays s
   assert.doesNotMatch(text, /sk-proj-abcdef|abcdef123456789|supersecretvalue/);
   assert.match(text, /Incorrect API key provided/);
   assert.ok(api.providerErrorText('x'.repeat(1000)).length <= 300);
+});
+
+
+test('Ollama keeps a sufficient loaded context explicit across successive students', async () => {
+  const api = await loadBackgroundApi({ runningModels: [{ name: 'fictional', context_length: 16384 }] });
+  const config = { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' };
+  let lookups = 0;
+  const showModel = async () => { lookups++; return {}; };
+  for (const needed of [9000, 12000, 8000, 2000]) {
+    assert.equal(await api.chooseOllamaContext(config, {}, showModel, needed), 16384);
+  }
+  assert.equal(lookups, 0, 'A sufficient loaded context needs no additional model lookup.');
+});
+
+test('inline images must match the current submission id before teacher-session download', async () => {
+  let downloads = 0;
+  const api = await loadBackgroundApi({ fetchImpl: async () => { downloads++; return new Response('foreign'); } });
+  const page = 'https://moodle.example/mod/assign/view.php?id=42&action=grader';
+  for (const suffix of ['submission_onlinetext/98765/foreign.png', 'intro/52/foreign.png']) {
+    await assert.rejects(api.fetchSubmissionFileAttachments([{ name: 'image.png', source: 'online-text-image', submissionId: '52',
+      url: `https://moodle.example/pluginfile.php/999/assignsubmission_onlinetext/${suffix}` }], page), /online-text submission area/);
+  }
+  assert.equal(downloads, 0);
+});
+
+
+test('AI diagnostics distinguish reasoning, model loading and generation without retaining hidden reasoning', async () => {
+  const events = [
+    { message: { thinking: 'PRIVATE_REASONING' }, done: false },
+    { message: { content: '{"status":"ok"}' }, done: false },
+    { done: true, done_reason: 'stop', load_duration: 1e9, prompt_eval_duration: 5e8, eval_duration: 2e9,
+      prompt_eval_count: 100, eval_count: 40 },
+  ];
+  const api = await loadBackgroundApi({ fetchImpl: async () => new Response(events.map(event => JSON.stringify(event)).join('\n'),
+    { headers: { 'content-type': 'application/x-ndjson' } }) });
+  const response = await api.requestDirectChat({ provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' }, {}, []);
+  assert.equal(response.text, '{"status":"ok"}');
+  const detail = api.diagnostics.at(-1).detail;
+  assert.equal(detail.thinkingCharacters, 17);
+  assert.equal(detail.modelLoadMs, 1000);
+  assert.equal(detail.promptEvaluationMs, 500);
+  assert.equal(detail.generationMs, 2000);
+  assert.equal(detail.tokensPerSecond, 20);
+  assert.ok(detail.timeToFirstContentMs >= 0);
+  assert.doesNotMatch(JSON.stringify(api.diagnostics), /PRIVATE_REASONING/);
+});
+
+
+test('many evidence blocks reserve the bounded synthesis size rather than a context growing with every block', async () => {
+  const requests = [];
+  const api = await loadBackgroundApi({ localData: { 'mca.aiConfig': { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' } },
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(init.body);
+      requests.push(request);
+      return Response.json({ message: { content: JSON.stringify({ studentFeedback: 'Fictional feedback.', score: 8, maxScore: 10,
+        rubricSelections: [{ criterionId: 'criterion-1', levelIndex: 1, criterionFeedback: 'Fictional reasoning.' }] }) } });
+    } });
+  await api.requestDirectAiCorrection({ ...sampleAssignment(), extraFiles: [{ name: 'large.txt', textContent: 'a'.repeat(590000) }] });
+  assert.ok(requests.length >= 25);
+  assert.ok(requests.every(request => request.options.num_ctx <= 24576), 'A large set of blocks must not preallocate an unbounded synthesis context.');
+});
+
+test('teacher material is read without the student name so the reader cache serves every student', async () => {
+  const messages = [];
+  const api = await loadBackgroundApi({ readerHandler: async (message) => {
+    messages.push(message);
+    return { ok: true, attachment: { mimeType: 'application/pdf', textContent: 'Fictional page', images: [] } };
+  } });
+  await api.prepareDirectAttachments([
+    { id: 'a', name: 'statement.pdf', role: 'assignment-reference', mimeType: 'application/pdf', base64Data: 'JVBERi0=' },
+    { id: 's', name: 'answer.pdf', role: 'student-submission', mimeType: 'application/pdf', base64Data: 'JVBERi0=' },
+  ], undefined, [], { studentName: 'Fictional Student' });
+  const reads = messages.filter(message => message.type === 'mca.readAttachment');
+  assert.deepEqual(reads.map(message => [message.file.role, message.studentName]), [['assignment-reference', ''], ['student-submission', 'Fictional Student']]);
+});
+
+test('teacher material and ZIP archives are downloaded once; other student files every time', async () => {
+  const requested = [];
+  const api = await loadBackgroundApi({ fetchImpl: async (url) => {
+    requested.push(String(url));
+    return /\.zip/.test(String(url))
+      ? new Response(new Uint8Array([0x50, 0x4b, 3, 4]), { headers: { 'content-type': 'application/zip' } })
+      : new Response('Fictional text', { headers: { 'content-type': 'text/plain' } });
+  } });
+  const page = 'https://moodle.example/mod/assign/view.php?id=4&action=grader';
+  const reference = { id: 'a', name: 'notes.txt', role: 'assignment-reference', url: 'https://moodle.example/pluginfile.php/12/mod_assign/intro/notes.txt' };
+  const answer = { id: 's', name: 'answer.txt', role: 'student-submission', url: 'https://moodle.example/pluginfile.php/12/assignsubmission_file/submission_files/7/answer.txt' };
+  for (let student = 0; student < 2; student++) {
+    const downloaded = await api.fetchSubmissionFileAttachments([reference, answer], page);
+    assert.deepEqual(json(downloaded.map(file => file.textContent)), ['Fictional text', 'Fictional text']);
+  }
+  assert.deepEqual(json(requested.map(url => url.split('/').pop())), ['notes.txt', 'answer.txt', 'answer.txt']);
+  // A ZIP listed by the panel is not downloaded again when the correction uses it.
+  requested.length = 0;
+  const archive = { id: 'z', name: 'work.zip', role: 'student-submission', url: 'https://moodle.example/pluginfile.php/12/assignsubmission_file/submission_files/7/work.zip' };
+  await api.listArchiveForPanel({ file: archive, pageUrl: page }).catch(() => {});
+  await api.listArchiveForPanel({ file: archive, pageUrl: page }).catch(() => {});
+  assert.equal(requested.length, 1);
+});
+
+test('Ollama contexts grow in 8,192-token steps so similar students reuse the loaded model', async () => {
+  const requests = [];
+  const api = await loadBackgroundApi({ localData: { 'mca.aiConfig': { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' } },
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(init.body);
+      requests.push(request);
+      return Response.json({ message: { content: JSON.stringify({ studentFeedback: 'Fictional feedback.', score: 8, maxScore: 10,
+        rubricSelections: [{ criterionId: 'criterion-1', levelIndex: 1, criterionFeedback: 'Fictional reasoning.' }] }) } });
+    } });
+  for (const length of [19000, 21000]) {
+    await api.requestDirectAiCorrection({ ...sampleAssignment(), extraFiles: [{ name: 'work.txt', textContent: 'a'.repeat(length) }] });
+  }
+  const sizes = requests.map(request => request.options.num_ctx);
+  assert.ok(sizes.every(size => size % 8192 === 0), String(sizes));
+  assert.equal(new Set(sizes).size, 1, String(sizes));
+});
+
+test('AI status reports whether the chosen Ollama model reads images', async () => {
+  const localData = { 'mca.aiConfig': { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'fictional-vision' } };
+  const show = async (capabilities) => (await loadBackgroundApi({ localData, showInfo: capabilities === undefined ? {} : { capabilities },
+    fetchImpl: async () => Response.json({ models: [{ name: 'fictional-vision' }] }) })).getDirectAiStatus();
+  assert.equal((await show(['completion', 'vision'])).appConfig.modelVision, true);
+  assert.equal((await show(['completion'])).appConfig.modelVision, false);
+  // An Ollama without a capability list leaves it unknown.
+  assert.equal((await show(undefined)).appConfig.modelVision, null);
+});
+
+test('each finished model call reports its duration to the panel', async () => {
+  const progress = [];
+  const api = await loadBackgroundApi({ localData: { 'mca.aiConfig': { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' } },
+    fetchImpl: async () => Response.json({ message: { content: JSON.stringify({ studentFeedback: 'Fictional feedback.', score: 8, maxScore: 10,
+      rubricSelections: [{ criterionId: 'criterion-1', levelIndex: 1, criterionFeedback: 'Fictional reasoning.' }] }) } }) });
+  await api.requestDirectAiCorrection({ ...sampleAssignment(), extraFiles: [{ name: 'work.txt', textContent: 'Fictional work.' }] }, { onProgress: (event) => progress.push(event) });
+  const done = progress.filter(event => event.stage === 'request-done');
+  assert.equal(done.length, 1);
+  assert.equal(done[0].requestStage, 'correction');
+  assert.ok(Number.isFinite(done[0].elapsedMs));
+});
+
+test('a streamed reply reports tokens sent, tokens received and speed while the model writes', async () => {
+  const progress = [];
+  const answer = JSON.stringify({ studentFeedback: 'Fictional feedback.', score: 8, maxScore: 10,
+    rubricSelections: [{ criterionId: 'criterion-1', levelIndex: 1, criterionFeedback: 'Fictional reasoning.' }] });
+  const parts = answer.match(/.{1,8}/g);
+  const api = await loadBackgroundApi({ localData: { 'mca.aiConfig': { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' } },
+    fetchImpl: async () => new Response(new ReadableStream({
+      async start(controller) {
+        for (const part of parts) {
+          controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ message: { content: part }, done: false })}\n`));
+          await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: 900, eval_count: parts.length, eval_duration: 2e9 })}\n`));
+        controller.close();
+      },
+    }), { headers: { 'content-type': 'application/x-ndjson' } }) });
+  await api.requestDirectAiCorrection({ ...sampleAssignment(), extraFiles: [{ name: 'work.txt', textContent: 'Fictional work.' }] }, { onProgress: (event) => progress.push(event) });
+  const start = progress.find(event => event.stage === 'request-start');
+  assert.ok(start.sentTokens > 0);
+  assert.equal(start.images, 0);
+  const streaming = progress.filter(event => event.stage === 'streaming');
+  assert.ok(streaming.length >= 2, String(streaming.length));
+  assert.equal(streaming[0].receivedTokens, 1);
+  assert.ok(streaming.at(-1).receivedTokens > 1);
+  assert.ok(streaming.some(event => Number.isFinite(event.tokensPerSecond) && event.tokensPerSecond > 0));
+  const done = progress.find(event => event.stage === 'request-done');
+  assert.equal(done.promptTokens, 900);
+  assert.equal(done.outputTokens, parts.length);
+  assert.equal(done.tokensPerSecond, Math.round(parts.length * 10 / 2) / 10);
 });

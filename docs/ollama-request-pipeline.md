@@ -70,7 +70,8 @@ Processing happens in the extension's offscreen document:
   without NUL bytes is read as text.
 - PDF: PDF.js extracts text and renders every page locally, including pages
   with a text layer. Original page numbers and text offsets are retained.
-  Rendering uses scale 2, capped at 2400 pixels on the longest edge. Pages are
+  Rendering is capped at 1280 pixels on the longest edge (905 × 1280 for A4)
+  and at scale 2. Pages are
   PNG unless the PNG exceeds 1.2 MB of base64 (scans, photos), then JPEG at
   quality 0.85 or 0.7. Page images above 48 MB per PDF stop with an explicit
   error, below Chrome's 64 MiB message limit. The receipt's `textCharacters`
@@ -129,7 +130,7 @@ batching: a page that fits in a block starts a new block rather than being split
 from its image, and a page longer than a block keeps its image with the fragment
 that ends its text (and its "visual content attached" line).
 
-Evidence blocks contain at most 24,000 characters, four images and 32 MB of
+Evidence blocks contain at most 24,000 characters, eight images and 32 MB of
 image data (base64), which keeps each request below the body limits of remote
 APIs. Each block has
 a dedicated review prompt asking for JSON observations and uncertainties, with
@@ -222,10 +223,10 @@ Image positions/page numbers are explicit. Source text cannot change trusted
 outer roles. This separation reduces ambiguity but does not guarantee model
 resistance to adversarial document instructions.
 
-Production requests do not set `num_ctx`, `num_predict`, `think` or `keep_alive`.
-Thinking-capable models such as `gemma4` may therefore spend generated tokens
-on reasoning output that the extension discards.
-Ollama's configuration and model defaults apply. A model's advertised maximum
+Production requests do not set `num_predict`. `keep_alive` is `30m`, so the
+model stays loaded while the teacher reads one correction and opens the next
+student; `think` and `num_ctx` are described below.
+Ollama's configuration and model defaults apply otherwise. A model's advertised maximum
 context is not proof of its allocated context; inspect `ollama ps` while running.
 Larger context does not remove the independent document/block limits.
 
@@ -251,7 +252,7 @@ or the synthesis with up to 6,000 characters of notes per block) is estimated
 at 3.5 characters per token plus 800 tokens per image and 4,096 for the
 answer. When that exceeds the context of the loaded model (`/api/ps`), or
 Ollama's 4,096-token default when the model is not loaded, every request of
-the correction carries `options.num_ctx` rounded up to 4,096 and capped at the
+the correction carries `options.num_ctx` rounded up to 8,192 and capped at the
 model's `context_length` (`/api/show`). The same size for all requests avoids
 reloading the model between them. The correction prompt alone exceeds 4,096
 tokens, so with Ollama's defaults the model is normally loaded with 8,192 or
@@ -373,3 +374,14 @@ Official API references: [Ollama chat](https://docs.ollama.com/api/chat),
 [structured outputs](https://docs.ollama.com/capabilities/structured-outputs),
 [thinking output](https://docs.ollama.com/capabilities/thinking), and
 [context allocation](https://docs.ollama.com/context-length).
+
+
+## Unreleased latency controls (1–2 December 2026)
+
+Ollama requests include `think: false` by default. **Advanced → Ollama reasoning → Model default** stores `ollamaThinking: true` and omits the request override. Other providers receive no Ollama-specific thinking parameter. Optional reasoning can substantially delay structured JSON; disabling it can also change the assessment. Models with mandatory reasoning may still reason. See [Ollama's thinking controls](https://github.com/ollama/ollama/blob/main/docs/capabilities/thinking.mdx).
+
+A loaded model's sufficient `context_length` is sent explicitly as `options.num_ctx`, even for a smaller follow-up request. Omitting it can select the server default instead. The initial allocation covers the largest original evidence request and a final synthesis containing at most one 24,000-character notes block plus the actual prompt and output reserve. Existing recursive reduction supplies this bound; original evidence is still reviewed completely. Allocation no longer grows as 6,000 characters times every original block.
+
+Local `directAi.request.done` diagnostics include `timeToFirstContentMs`, `thinkingCharacters`, `modelLoadMs`, `promptEvaluationMs`, `generationMs`, and `tokensPerSecond` when supplied by the provider. Durations reported by Ollama are converted from nanoseconds. Hidden reasoning is counted and discarded, never appended to feedback or diagnostics. These measurements separate model startup, prompt work and answer generation; a missing field means the provider did not report it.
+
+Online-text image downloads additionally require `submission_onlinetext/<submissionId>/` matching the outer Moodle summary/full wrapper. Nested wrappers inside student text cannot redefine that ID. A missing wrapper produces an omission receipt rather than guessing ownership. Moodle itself may load inline images to display its page; the extension's download boundary does not control those native browser requests.

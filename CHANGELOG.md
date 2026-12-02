@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.2.12 - 2026-12-02
+
+Published release. It also contains the changes of 0.2.9, 0.2.10 and 0.2.11 below, which were not released separately.
+
+Progress card redesign (design canvas of 2 December 2026):
+
+- The card names the call in progress ("Correcting · call 2 of 3", "Reviewing the evidence", "Block 2 of 2 · 6 images") with the elapsed time in large figures.
+- The bar has one segment per model call (each evidence block, then the final grade), labelled with its duration once done; extra calls (another review round, a notes summary, a repair) are added where they run. Before the plan, one track shows the files being prepared.
+- Two phase labels separate reading the request ("Reading the request · 0:29", nothing arrives yet) from writing ("Writing · 0:21").
+- While the model reads, the card says what it is reading (tokens and images) and compares the wait with the usual reading time of that model, learned from earlier calls and kept in local storage; above twice the usual time it suggests checking Data and diagnostics.
+- While the model writes, the speed is shown in large figures with a line of its recent changes, beside tiles with the tokens received and sent.
+- An approximate time left, from the real speed and the expected size of each answer, and the totals once a call has finished.
+- The result starts with a summary of the correction (time, calls, tokens and average speed); opened, it lists each call with its reading and writing times.
+- The animations stop when the system asks for reduced motion.
+- 43 new interface strings in all eight languages; 9 strings of the previous card removed.
+
+## 0.2.11 - not released separately (included in 0.2.12)
+
+- The elapsed time on the footer status kept the value of the last progress event during a long model call ("Redactando la corrección... (12 s)" for minutes). It now counts every second, like the progress card.
+- While correcting, the progress card shows the tokens of the call in progress: about how many were sent (estimated from the request) and, while the model writes, how many have arrived and at what speed (tokens per second). Before the first token it says it is waiting for the first reply and for how long. Below it, the totals of the correction so far, with the token counts the provider reports when each call ends.
+- 4 new interface strings in all eight languages.
+
+## 0.2.10 - not released separately (included in 0.2.12)
+
+Screens and screen sizes (design review of 2 December 2026):
+
+- The side panel adapts to the screen. From 1280 px wide it sits beside Moodle as before, and its left edge can be dragged (or moved with the arrow keys) between 360 and 560 px; the width is remembered. Between 900 and 1279 px it opens over Moodle, which keeps its whole width, with a dimmed backdrop; a click on the backdrop or Escape closes it. Below 900 px it fills the screen and **View Moodle** returns to the form. Before, it always took `min(420px, 55vw)` from Moodle: 400 px of Moodle on a tablet, 214 px of panel on a phone.
+- On screens up to 800 px high (a 768 px laptop) the header, cards and footer are tighter, so the criteria and result keep more room.
+- Errors appear as a notice at the top of the panel, with an icon, the message, **Retry** (when the action can be repeated) and **View diagnostics**, instead of only as small text in the footer.
+- While correcting, the progress card shows the elapsed time, which model call is running ("Call 2 of 3", planned from the evidence blocks), how long the previous call took and, with a local server, that each call can take several minutes.
+- The result shows the rubric level chosen for each criterion, with its points and description ("Level 2 of 3 · 2 points — …").
+- Counts use each language's plural forms ("1 archivo", "13 incluidos") instead of "(s)" forms, in the panel, the evidence list and the options page.
+- The evidence card lists the statement links that are not sent to the AI (web pages, a book on another Moodle).
+- The criteria tabs explain their dot ("Has saved criteria").
+- **Correct when moving to the next student** moved from the footer to AI settings, with an explanation; while it is on, the header shows **Automatic**.
+- AI settings say whether the chosen Ollama model reads images (needed for PDFs and pictures).
+- Data and diagnostics start with a readable line per model call of the latest correction: total time, model load, prompt reading, generation and tokens per second.
+- Options page: the AI connection comes first and the preferences follow in their own card; the full API URL is a read-only line under the address fields, editable in **Edit full URL**; **Save connection** is the only filled button, **Test connection** is secondary and **Remove saved API key** is a red text button under the key.
+- Popup: shows whether the AI is connected and opens **AI settings**; **Quitar** a saved site is a red text button.
+- 71 new interface strings in all eight languages.
+
+## 0.2.9 - not released separately (included in 0.2.12)
+
+- Default Ollama requests to faster responses with optional reasoning disabled. Advanced settings offer the model default instead, with eight-language labels and persistent preference.
+- Keep a sufficient loaded Ollama context explicit across students, and size final synthesis from the bounded notes rather than every original evidence block. Avoid needless context changes and excessive allocation for large submissions.
+- Record model-loading, prompt-evaluation, generation, first-content latency, token speed and hidden-reasoning character counts in local diagnostics; reasoning text is not retained.
+- Cancel pending automatic correction when the option is disabled or the panel closes. Identify students and attempts using the same real Moodle identity as saved criteria, including hidden `userid=0` forms.
+- Ignore student-authored rubric, guide, grade, feedback and identity lookalikes. Bind online-text images to the current submission ID and reject nested wrapper lookalikes.
+- Filter unrelated page mutations before scanning navigation, observe image/link changes, share concurrent assignment-description requests, and remove a duplicate grading-panel readiness wait.
+- Fewer and lighter model calls for PDFs: every page is still sent as an image, now drawn at 905 × 1280 pixels for A4 instead of 1191 × 1684, and evidence blocks hold up to eight images instead of four. A 9-page PDF takes three requests instead of four; a 20-page PDF four instead of six.
+- Ollama keeps the model loaded for 30 minutes (`keep_alive`), so the next student does not wait for a cold load, and context sizes grow in 8,192-token steps so similar submissions reuse the loaded model.
+- The teacher's statement files are drawn once for all students: they are read without the student's name, which only hides that name in the student's own work. Statement files and ZIP archives are downloaded once and kept in memory for 10 minutes (60 MB at most); a ZIP listed in the panel is no longer downloaded again for the correction.
+- One PDF.js worker serves every PDF instead of starting a new one per file, and prompts send their JSON without indentation.
+
+- A link in the assignment statement to a web page, such as a book on another Moodle site (`.../mod/book/view.php`), is no longer listed as teacher material: the panel lists only files that this Moodle site serves from `pluginfile.php` over HTTPS. Before, such a link appeared as a "PHP" reference file and, in 0.2.7, stopped the whole correction with "Moodle attachments must use HTTPS and the Moodle page origin."
+- The service worker also treats a file on another site, or over HTTP, as "not a Moodle file of this assignment" and skips it instead of failing the correction.
+
 ## 0.2.8 - 2026-11-22
 
 Security:

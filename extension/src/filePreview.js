@@ -34,6 +34,13 @@
     .mca-file-preview .file-empty { color: #4a5568; }
     .mca-file-preview .file-add { padding: 2px 0 0 8px; }
     .mca-file-preview .file-note { margin: 0; color: #4a5568; font-size: 12px; }
+    .mca-file-preview .ignored-links > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border-radius: 8px; color: #4a5568; font-size: 12px; list-style: none; cursor: pointer; }
+    .mca-file-preview .ignored-links > summary::-webkit-details-marker { display: none; }
+    .mca-file-preview .ignored-links > summary:hover { background: #f7f9fb; }
+    .mca-file-preview .ignored-links[open] .group-chevron { transform: rotate(90deg); }
+    .mca-file-preview .ignored-links ul { margin: 2px 0 4px; padding: 0 10px 0 32px; display: grid; gap: 4px; font-size: 12px; }
+    .mca-file-preview .ignored-links a { color: #1f4fa0; overflow-wrap: anywhere; }
+    .mca-file-preview .ignored-links .link-host { color: #4a5568; }
   `;
   const extensionOf = (name = '') => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '').toUpperCase();
   const isArchive = (file = {}) => /\.zip$/i.test(file.originalName || file.name || '') ||
@@ -58,7 +65,7 @@
   };
 
   const render = (container, assignment, additionalFiles = [], skippedFiles = [], { addControl = null, selection = allSelected } = {}) => {
-    const { t, message } = MoodliaCorrectorI18n;
+    const { t, message, plural } = MoodliaCorrectorI18n;
     const previousOpen = Object.fromEntries([...container.querySelectorAll('[data-file-group]')].map(group => [group.dataset.fileGroup, group.open]));
     const fragment = document.createDocumentFragment();
     container.classList.add('mca-file-preview');
@@ -139,7 +146,7 @@
           selectable = supported.length > 0;
           groupIncluded += chosen.length;
           total += entries.length;
-          meta.textContent = archive?.state === 'ready' ? message`${entries.length} archivo(s)` : '';
+          meta.textContent = archive?.state === 'ready' ? plural(entries.length, '$1 archivo', '$1 archivos') : '';
           if (archive?.state !== 'ready') {
             note = document.createElement('span');
             note.className = 'archive-note';
@@ -217,10 +224,10 @@
       }
       included += groupIncluded;
       skipped += groupSkipped;
-      count.textContent = message`${groupIncluded} incluido(s)`;
+      count.textContent = plural(groupIncluded, '$1 incluido', '$1 incluidos');
       if (groupSkipped) {
         const omitted = document.createElement('strong');
-        omitted.textContent = message` · ${groupSkipped} omitido(s)`;
+        omitted.textContent = ` · ${plural(groupSkipped, '$1 omitido', '$1 omitidos')}`;
         count.appendChild(omitted);
       }
       // Only one group opens on its own, since the groups behave as an accordion.
@@ -238,6 +245,43 @@
       note.className = 'file-note';
       note.textContent = text;
       fragment.appendChild(note);
+    }
+    // Links in the statement that are not Moodle files of this site (web pages, books on another
+    // Moodle) are never downloaded or sent; the teacher can still see which ones they are.
+    const links = Array.isArray(assignment?.statementLinks) ? assignment.statementLinks : [];
+    if (links.length) {
+      const details = document.createElement('details');
+      details.className = 'ignored-links';
+      details.dataset.ignoredLinks = 'true';
+      details.open = Boolean(container.querySelector('[data-ignored-links]')?.open);
+      const summary = document.createElement('summary');
+      const chevron = document.createElement('span');
+      chevron.className = 'group-chevron';
+      chevron.innerHTML = CHEVRON;
+      const label = document.createElement('span');
+      label.textContent = plural(links.length, '$1 enlace del enunciado no se envía a la IA', '$1 enlaces del enunciado no se envían a la IA');
+      summary.append(chevron, label);
+      const list = document.createElement('ul');
+      for (const link of links) {
+        const item = document.createElement('li');
+        const anchor = document.createElement('a');
+        anchor.href = link.url;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.textContent = link.label || link.url;
+        let host = '';
+        try { host = new URL(link.url).host; } catch { host = ''; }
+        item.appendChild(anchor);
+        if (host && link.label) {
+          const hostLabel = document.createElement('span');
+          hostLabel.className = 'link-host';
+          hostLabel.textContent = ` · ${host}`;
+          item.appendChild(hostLabel);
+        }
+        list.appendChild(item);
+      }
+      details.append(summary, list);
+      fragment.appendChild(details);
     }
     // A redraw (a ZIP listing arrives, a file is added) keeps the focused check box and the scroll
     // position of each group's list.

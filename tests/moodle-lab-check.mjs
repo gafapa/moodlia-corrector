@@ -399,7 +399,7 @@ const openPanel = async (page, timeoutMs) => {
 // Closes the panel, presses Moodle's "Save changes" and checks the web service reply.
 const saveGradingForm = async (page, timeoutMs, description) => {
   if (await page.evaluate(() => document.documentElement.classList.contains('mca-panel-open'))) {
-    await page.locator(`${panelSelector} [data-close]`).click();
+    await page.locator(`${panelSelector} [data-close].close-button`).click();
     await page.waitForFunction(() => !document.documentElement.classList.contains('mca-panel-open'), null, { timeout: timeoutMs });
   }
   const notify = page.locator('input[type="checkbox"][name="sendstudentnotifications"]');

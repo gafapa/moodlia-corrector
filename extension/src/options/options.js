@@ -6,7 +6,13 @@ const endpointHost = document.querySelector('#endpointHost');
 const endpointPort = document.querySelector('#endpointPort');
 const endpointPath = document.querySelector('#endpointPath');
 const endpointFields = [endpointProtocol, endpointHost, endpointPort, endpointPath];
+const endpointSummary = document.querySelector('#endpoint-summary');
+const fullUrlEditor = document.querySelector('#full-url-editor');
+// The read-only summary mirrors #baseUrl; the editor opens when the URL needs attention.
+const updateEndpointSummary = () => { endpointSummary.textContent = baseUrl.value.trim() || '—'; };
+baseUrl.addEventListener('invalid', () => { fullUrlEditor.open = true; });
 const syncEndpointFields = () => {
+  updateEndpointSummary();
   try {
     const parts = MoodliaCorrectorAiEndpoint.splitEndpoint(baseUrl.value);
     endpointProtocol.value = parts.protocol;
@@ -14,7 +20,7 @@ const syncEndpointFields = () => {
     endpointPort.value = parts.port;
     endpointPath.value = parts.path;
     endpointHost.setCustomValidity('');
-  } catch { /* Keep an unfinished full URL editable. */ }
+  } catch { if (baseUrl.value.trim()) fullUrlEditor.open = true; /* Keep an unfinished full URL editable. */ }
   document.querySelector('#connection-security').hidden = !baseUrl.value.startsWith('http:');
 };
 const composeEndpointFields = () => {
@@ -22,6 +28,7 @@ const composeEndpointFields = () => {
     baseUrl.value = MoodliaCorrectorAiEndpoint.composeEndpoint({ protocol: endpointProtocol.value, host: endpointHost.value, port: endpointPort.value, path: endpointPath.value });
     endpointHost.setCustomValidity('');
   } catch (error) { endpointHost.setCustomValidity(MoodliaCorrectorI18n.t(error.message)); }
+  updateEndpointSummary();
   document.querySelector('#connection-security').hidden = endpointProtocol.value !== 'http:';
 };
 const ensureServerAccess = async (config) => {
@@ -33,6 +40,7 @@ const ensureServerAccess = async (config) => {
   if (!granted) throw new Error(MoodliaCorrectorI18n.t('Server access was not granted. The connection was not saved.'));
 };
 const model = document.querySelector('#model');
+const ollamaThinking = document.querySelector('#ollama-thinking');
 const apiKey = document.querySelector('#apiKey');
 const apiKeyField = document.querySelector('#api-key-field');
 const removeKeyButton = document.querySelector('#remove-api-key');
@@ -87,10 +95,11 @@ const setStatus = (message) => {
 
 const updateProviderFields = (event) => {
   if (event?.type === 'change') {
-    providerProfiles[displayedProvider] = { baseUrl: baseUrl.value, model: model.value };
+    providerProfiles[displayedProvider] = { baseUrl: baseUrl.value, model: model.value, ollamaThinking: ollamaThinking.value === 'auto' };
     const profile = providerProfiles[provider.value];
     baseUrl.value = profile?.baseUrl || defaultEndpoints[provider.value];
     model.value = profile?.model || '';
+    ollamaThinking.value = profile?.ollamaThinking === true ? 'auto' : 'off';
     displayedProvider = provider.value;
     apiKey.value = '';
     renderModels();
@@ -98,6 +107,7 @@ const updateProviderFields = (event) => {
   }
   const definition = MoodliaCorrectorAiProviders[provider.value];
   apiKeyField.hidden = provider.value === 'ollama';
+  document.querySelector('#ollama-thinking-field').hidden = provider.value !== 'ollama';
   removeKeyButton.hidden = !savedConfig.hasApiKey;
   apiKey.required = definition.requiresApiKey && !(savedConfig.hasApiKey && provider.value === savedConfig.provider && normalizeEndpoint(baseUrl.value) === savedConfig.baseUrl);
 
@@ -119,6 +129,7 @@ const loadSettings = async () => {
   baseUrl.value = config.baseUrl || defaultEndpoints[provider.value];
   syncEndpointFields();
   model.value = config.model || '';
+  ollamaThinking.value = config.ollamaThinking === true ? 'auto' : 'off';
   renderModels(response.status.providers?.find((item) => item.provider === config.provider)?.models || []);
   updateProviderFields();
   setStatus(config.reason || (config.reachable ? 'Server connected. Use Test connection to verify generation.' : MoodliaCorrectorI18n.t('Configure the connection.')));
@@ -129,6 +140,7 @@ const saveSettings = async () => {
     provider: provider.value,
     baseUrl: baseUrl.value.trim(),
     model: model.value.trim(),
+    ollamaThinking: ollamaThinking.value === 'auto',
     ...(apiKey.value.trim() ? { apiKey: apiKey.value.trim() } : {}),
   };
   if (endpointFields.some(field => !field.reportValidity())) throw new Error(MoodliaCorrectorI18n.t('Review the server address and port.'));
@@ -202,6 +214,6 @@ loadModelsButton.addEventListener('click', () => {
     renderModels(models);
     if (!model.value && models.length) model.value = models[0].id;
     filterModels();
-    setStatus(models.length ? MoodliaCorrectorI18n.message`${models.length} model(s) found. Choose a model and test the connection.` : MoodliaCorrectorI18n.t('The server returned no models. Load a model in the server and try again.'));
+    setStatus(models.length ? MoodliaCorrectorI18n.message`${MoodliaCorrectorI18n.plural(models.length, '$1 model found', '$1 models found')}. Choose a model and test the connection.` : MoodliaCorrectorI18n.t('The server returned no models. Load a model in the server and try again.'));
   })().catch((error) => setStatus(error.message || String(error))).finally(() => { loadModelsButton.disabled = false; });
 });

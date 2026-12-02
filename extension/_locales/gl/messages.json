@@ -1903,6 +1903,844 @@
     "message": "Supera o límite de 20 MB",
     "description": "Exceeds the 20 MB limit"
   },
+  "m9a51a9224bb4": {
+    "message": "Razoamento de Ollama",
+    "description": "Ollama reasoning"
+  },
+  "mbe09afbcea22": {
+    "message": "Resposta máis rápida",
+    "description": "Faster response"
+  },
+  "m09a77587d0c7": {
+    "message": "Predeterminado do modelo",
+    "description": "Model default"
+  },
+  "mffe730dd547b": {
+    "message": "A resposta máis rápida desactiva o razoamento opcional. O modo predeterminado do modelo pode tardar máis e cambiar a avaliación.",
+    "description": "Faster response disables optional reasoning. The model default may take longer and can change the assessment."
+  },
+  "m87b3fefd5e61": {
+    "message": "Ancho do panel",
+    "description": "Panel width"
+  },
+  "ma451bb1ee0ba": {
+    "message": "Ver Moodle",
+    "description": "View Moodle"
+  },
+  "m1d4422af8aa5": {
+    "message": "A corrección automática está activada: cada alumno sen corrixir envíase á IA ao abrilo.",
+    "description": "Automatic correction is on: each student who has not been corrected is sent to the AI when opened."
+  },
+  "md461a493a375": {
+    "message": "Automática",
+    "description": "Automatic"
+  },
+  "m942087cc2d41": {
+    "message": "Tentar de novo",
+    "description": "Retry"
+  },
+  "m2022b5f81013": {
+    "message": "Ver diagnóstico",
+    "description": "View diagnostics"
+  },
+  "m48a4eccdf110": {
+    "message": "Pechar aviso",
+    "description": "Close notice"
+  },
+  "m9f446de64174": {
+    "message": "Cun modelo local, cada chamada á IA pode tardar varios minutos.",
+    "description": "With a local model, each AI call can take several minutes."
+  },
+  "m82745c5fd2da": {
+    "message": "Ten criterio gardado",
+    "description": "Has saved criteria"
+  },
+  "mf3af0f081344": {
+    "message": "Ao abrir un alumno sen corrixir, o seu traballo envíase á IA sen premer o botón.",
+    "description": "When you open a student who has not been corrected, their work is sent to the AI without pressing the button."
+  },
+  "m84bfd81d2de1": {
+    "message": "Chamada $value1$ de $value2$",
+    "description": "Call $1 of $2",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "me43385dd975c": {
+    "message": "Non se puido preparar a corrección",
+    "description": "The correction could not be prepared"
+  },
+  "m0fc53044c464": {
+    "message": "Non se puido completar a corrección",
+    "description": "The correction could not be completed"
+  },
+  "mb795694da68b": {
+    "message": "Non se puido aplicar o JSON",
+    "description": "The JSON could not be applied"
+  },
+  "md88aed8efeeb": {
+    "message": "Non se puideron ler os datos de Moodle",
+    "description": "The Moodle data could not be read"
+  },
+  "mf1f25877d1b3": {
+    "message": "Le imaxes",
+    "description": "Reads images"
+  },
+  "m8bbfc646f3f5": {
+    "message": "Só texto",
+    "description": "Text only"
+  },
+  "meb90bb978b08": {
+    "message": "Pode corrixir PDF e imaxes.",
+    "description": "Can correct PDFs and images."
+  },
+  "m61897ad2eb05": {
+    "message": "Non pode corrixir PDF nin imaxes: escolle un modelo con visión.",
+    "description": "Cannot correct PDFs or images: choose a vision model."
+  },
+  "m9bc132216088": {
+    "message": "Nivel $value1$ de $value2$",
+    "description": "Level $1 of $2",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "m810b22121a37": {
+    "message": "$value1$ punto",
+    "description": "$1 point",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m9ae6523ab854": {
+    "message": "$value1$ puntos",
+    "description": "$1 points",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m9ecc7dc31d6b": {
+    "message": "$value1$ aparición",
+    "description": "$1 occurrence",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m251032ed71bb": {
+    "message": "$value1$ aparicións",
+    "description": "$1 occurrences",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mfa5ae277e754": {
+    "message": "O nome do alumno/a substituíuse no enviado á IA ($value1$).",
+    "description": "The student's name was replaced in what was sent to the AI ($1).",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mbcb9c2e713fc": {
+    "message": "Revisión de evidencias",
+    "description": "Evidence review"
+  },
+  "mc95dc5f388ee": {
+    "message": "Resumo de notas",
+    "description": "Notes summary"
+  },
+  "mab23cb71ea02": {
+    "message": "Nota e comentario",
+    "description": "Grade and feedback"
+  },
+  "m167fc2277cd9": {
+    "message": "Reparación da resposta",
+    "description": "Answer repair"
+  },
+  "m4da16886937e": {
+    "message": "Proba de conexión",
+    "description": "Connection test"
+  },
+  "med85e5023574": {
+    "message": "Última corrección",
+    "description": "Latest correction"
+  },
+  "m638ad002ee17": {
+    "message": "carga do modelo $value1$",
+    "description": "model load $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m38cb4928dc5a": {
+    "message": "lectura $value1$",
+    "description": "reading $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m8fc805dcf449": {
+    "message": "xeración $value1$",
+    "description": "generation $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "ma03347b8b592": {
+    "message": "$value1$ tokens/s",
+    "description": "$1 tokens/s",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m6cc1f6d7cfcd": {
+    "message": "Enviaranse $value1$, $value2$ e uns $value3$ tokens en $value4$.",
+    "description": "About to send $1, $2 and about $3 tokens in $4.",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      },
+      "value3": {
+        "content": "$3",
+        "example": "Example 3"
+      },
+      "value4": {
+        "content": "$4",
+        "example": "Example 4"
+      }
+    }
+  },
+  "m25ecd57e6e43": {
+    "message": "$value1$ páxina",
+    "description": "$1 page",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m3b387cbe6a6a": {
+    "message": "$value1$ páxinas",
+    "description": "$1 pages",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mca66a4efe9a2": {
+    "message": "$value1$ imaxe",
+    "description": "$1 image",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mec32a079bd04": {
+    "message": "$value1$ imaxes",
+    "description": "$1 images",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "me0326ad0676a": {
+    "message": "$value1$ bloque",
+    "description": "$1 block",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mef6299b2f1e9": {
+    "message": "$value1$ bloques",
+    "description": "$1 blocks",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m4cff0e91ea66": {
+    "message": "$value1$ ficheiro",
+    "description": "$1 file",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m6f9f4b89e2cd": {
+    "message": "$value1$ ficheiros",
+    "description": "$1 files",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mb89948238b7b": {
+    "message": "$value1$ ficheiro adicional",
+    "description": "$1 additional file",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m2cc8d01a69bf": {
+    "message": "$value1$ ficheiros adicionais",
+    "description": "$1 additional files",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mbfcdff321717": {
+    "message": "$value1$ criterio",
+    "description": "$1 criterion",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mf24a63faf1e3": {
+    "message": "$value1$ criterios",
+    "description": "$1 criteria",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mc6bdf5ee4bdb": {
+    "message": "$value1$ incluído",
+    "description": "$1 included",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mb0f6d462ca37": {
+    "message": "$value1$ incluídos",
+    "description": "$1 included",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m5de63d20baf9": {
+    "message": "$value1$ omitido",
+    "description": "$1 skipped",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m33e988ce9bcc": {
+    "message": "$value1$ omitidos",
+    "description": "$1 skipped",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m3167882686fc": {
+    "message": "Listo. $value1$.",
+    "description": "Ready. $1.",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mcb3f1eb3b7c2": {
+    "message": "$value1$ provedor dispoñible",
+    "description": "$1 provider available",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m82029135360b": {
+    "message": "$value1$ provedores dispoñibles",
+    "description": "$1 providers available",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mf0f415b5ec5b": {
+    "message": "$value1$ ligazón do enunciado non se envía á IA",
+    "description": "$1 statement link is not sent to the AI",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m4f4b014eeaa8": {
+    "message": "$value1$ ligazóns do enunciado non se envían á IA",
+    "description": "$1 statement links are not sent to the AI",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m66962f72a088": {
+    "message": "Preferencias",
+    "description": "Preferences"
+  },
+  "m34301737182e": {
+    "message": "Editar o URL completo",
+    "description": "Edit full URL"
+  },
+  "m09d952837f62": {
+    "message": "Úsao para enderezos que os campos anteriores non poden expresar. Os campos actualízanse cando o URL é válido.",
+    "description": "Use this for addresses the fields above cannot express. The fields update when the URL is valid."
+  },
+  "mb20b8129b04b": {
+    "message": "IA: $value1$ conectada",
+    "description": "AI: $1 connected",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m3bd1e39d7ea6": {
+    "message": "IA non configurada",
+    "description": "AI not configured"
+  },
+  "m546def492dfa": {
+    "message": "IA non dispoñible: $value1$",
+    "description": "AI unavailable: $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mc3dcfcf8cbb0": {
+    "message": "$value1$ modelo dispoñible",
+    "description": "$1 model found",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m0e1098ae37b9": {
+    "message": "$value1$ modelos dispoñibles",
+    "description": "$1 models found",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m340381771d5b": {
+    "message": "$value1$. Escolle un e proba a conexión.",
+    "description": "$1. Choose a model and test the connection.",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m7b3a385bb41d": {
+    "message": "Revisando as evidencias",
+    "description": "Reviewing the evidence"
+  },
+  "m163c2216d9ea": {
+    "message": "Redactando a nota e o comentario",
+    "description": "Writing the grade and feedback"
+  },
+  "m3c0bac05c22a": {
+    "message": "Resumindo as notas",
+    "description": "Summarizing the notes"
+  },
+  "m33cb7c018dbe": {
+    "message": "Completando a resposta",
+    "description": "Completing the answer"
+  },
+  "mc449e64aa075": {
+    "message": "Revisión extra",
+    "description": "Extra review"
+  },
+  "ma3933bde4fec": {
+    "message": "Bloque $value1$",
+    "description": "Block $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mf324a886e4ea": {
+    "message": "Nota final",
+    "description": "Final grade"
+  },
+  "m1196b6c538ec": {
+    "message": "Reparación",
+    "description": "Repair"
+  },
+  "m0d04c2b17961": {
+    "message": "Velocidade recente: entre $value1$ e $value2$ tokens/s",
+    "description": "Recent speed: between $1 and $2 tokens/s",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "mc0084b393cae": {
+    "message": "Corrixindo · chamada $value1$ de $value2$",
+    "description": "Correcting · call $1 of $2",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "m8f6c0ed5bb42": {
+    "message": "Enchendo o formulario de Moodle",
+    "description": "Filling in the Moodle form"
+  },
+  "mc5851691e6b4": {
+    "message": "Preparando os ficheiros",
+    "description": "Preparing the files"
+  },
+  "mc27bb067eb36": {
+    "message": "Bloque $value1$ de $value2$",
+    "description": "Block $1 of $2",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "m086143e414ea": {
+    "message": "A partir das notas de cada bloque",
+    "description": "From the notes of each block"
+  },
+  "m2b6b853c9e59": {
+    "message": "en curso",
+    "description": "in progress"
+  },
+  "ma34bc1a65ee6": {
+    "message": "Leu a petición · $value1$",
+    "description": "Read the request · $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "ma91e1fcf3df4": {
+    "message": "Lendo a petición · $value1$",
+    "description": "Reading the request · $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mcaa78e06a60f": {
+    "message": "Escribindo · $value1$",
+    "description": "Writing · $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m3f00927a7193": {
+    "message": "Escribir",
+    "description": "Write"
+  },
+  "mf66e8a95f2fe": {
+    "message": "O modelo está lendo ~$value1$ tokens e $value2$. Non escribe nada ata rematar de ler.",
+    "description": "The model is reading ~$1 tokens and $2. It writes nothing until it has finished reading.",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "mccebeb02b3f1": {
+    "message": "O modelo está lendo ~$value1$ tokens. Non escribe nada ata rematar de ler.",
+    "description": "The model is reading ~$1 tokens. It writes nothing until it has finished reading.",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mf9209b851116": {
+    "message": "Espera $value1$",
+    "description": "Waiting $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m986b8af17396": {
+    "message": "O habitual con este modelo: ~$value1$",
+    "description": "Usual with this model: ~$1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m5f746ad5a92f": {
+    "message": "nesta chamada",
+    "description": "in this call"
+  },
+  "m1e17fa46dd83": {
+    "message": "aínda nada",
+    "description": "nothing yet"
+  },
+  "m3c8249cff042": {
+    "message": "só texto",
+    "description": "text only"
+  },
+  "m4cd827b03f1d": {
+    "message": "Queda menos de 1 min (aproximado)",
+    "description": "Less than 1 min left (approximate)"
+  },
+  "m7c6a32e4607e": {
+    "message": "Quedan ~$value1$ min (aproximado)",
+    "description": "About $1 min left (approximate)",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m9339ad1f8ec0": {
+    "message": "Total: $value1$ enviados · $value2$ recibidos",
+    "description": "Total: $1 sent · $2 received",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "m815b99f0d12e": {
+    "message": "Tarda máis do dobre do habitual. Se segue así, mira Datos e diagnóstico.",
+    "description": "Taking more than twice as long as usual. If it continues, check Data and diagnostics."
+  },
+  "m05ee81247c80": {
+    "message": "Feito en $value1$",
+    "description": "Done in $1",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m0af923620ffd": {
+    "message": "$value1$ chamada",
+    "description": "$1 call",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "mf342def97cc8": {
+    "message": "$value1$ chamadas",
+    "description": "$1 calls",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m2fa30e0ad58f": {
+    "message": "$value1$ tokens enviados",
+    "description": "$1 tokens sent",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m3417fb70b70e": {
+    "message": "$value1$ recibidos",
+    "description": "$1 received",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      }
+    }
+  },
+  "m655c6398e87d": {
+    "message": "leu $value1$, escribiu $value2$",
+    "description": "read $1, wrote $2",
+    "placeholders": {
+      "value1": {
+        "content": "$1",
+        "example": "Example 1"
+      },
+      "value2": {
+        "content": "$2",
+        "example": "Example 2"
+      }
+    }
+  },
+  "mb712cf8eee5e": {
+    "message": "transcorrido",
+    "description": "elapsed"
+  },
+  "mc372fee9b456": {
+    "message": "Velocidade",
+    "description": "Speed"
+  },
+  "m8393a5a0ab6a": {
+    "message": "media desta chamada",
+    "description": "average for this call"
+  },
+  "m49f19beeecf4": {
+    "message": "Recibidos",
+    "description": "Received"
+  },
+  "mc16bc82bf1f0": {
+    "message": "Enviados",
+    "description": "Sent"
+  },
+  "mc51e455b41df": {
+    "message": "tokens",
+    "description": "tokens"
+  },
+  "mbeef08a83bdf": {
+    "message": "tokens/s",
+    "description": "tokens/s"
+  },
   "extensionName": {
     "message": "MoodlIA Corrector"
   },
