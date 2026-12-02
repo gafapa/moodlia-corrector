@@ -1,6 +1,6 @@
 # Chrome Web Store dashboard fields
 
-Version: 0.2.12. Prepared 2 December 2026. These statements describe the actual extension; they are not a claim of store approval.
+Version: 0.2.13. Prepared 3 December 2026. These statements describe the actual extension; they are not a claim of store approval.
 
 ## Store listing
 

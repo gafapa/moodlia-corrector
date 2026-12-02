@@ -455,9 +455,9 @@
     "message": "Requesting AI correction...",
     "description": "Requesting AI correction..."
   },
-  "m986a40924d5a": {
-    "message": "Only for this student and this assignment attempt.",
-    "description": "Only for this student and this assignment attempt."
+  "mb9990999968c": {
+    "message": "For this student in every assignment.",
+    "description": "For this student in every assignment."
   },
   "mb7ea04ae1f37": {
     "message": "AI suggestion",
@@ -1919,6 +1919,22 @@
     "message": "Faster response disables optional reasoning. The model default may take longer and can change the assessment.",
     "description": "Faster response disables optional reasoning. The model default may take longer and can change the assessment."
   },
+  "md3609ff8c327": {
+    "message": "AI context",
+    "description": "AI context"
+  },
+  "md461a493a375": {
+    "message": "Automatic",
+    "description": "Automatic"
+  },
+  "m449c50ebf20c": {
+    "message": "Automatic uses the context Ollama already has loaded. A fixed size is requested from the first student, and evidence blocks are sized to fit it. A larger context uses more graphics memory.",
+    "description": "Automatic uses the context Ollama already has loaded. A fixed size is requested from the first student, and evidence blocks are sized to fit it. A larger context uses more graphics memory."
+  },
+  "m3105828aef91": {
+    "message": "The AI context chosen in AI settings is too small for this assignment's instructions, rubric and evidence. Choose a larger AI context or Automatic. No evidence was truncated and no grades were applied.",
+    "description": "The AI context chosen in AI settings is too small for this assignment's instructions, rubric and evidence. Choose a larger AI context or Automatic. No evidence was truncated and no grades were applied."
+  },
   "m87b3fefd5e61": {
     "message": "Panel width",
     "description": "Panel width"
@@ -1931,7 +1947,7 @@
     "message": "Automatic correction is on: each student who has not been corrected is sent to the AI when opened.",
     "description": "Automatic correction is on: each student who has not been corrected is sent to the AI when opened."
   },
-  "md461a493a375": {
+  "m629dbf604016": {
     "message": "Automatic",
     "description": "Automatic"
   },

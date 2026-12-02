@@ -30,7 +30,7 @@ LLM to identify the current student or extract the Moodle rubric.
 | Inline student images | HTTPS images from the same Moodle origin and the `assignsubmission_onlinetext` file area inside the complete online text, read as student evidence; Moodle icons are excluded. The service worker re-checks the file area before downloading with Moodle cookies. External, data and unsupported URL images are not downloaded; their omission count is included as an evidence limitation. |
 | Assignment references | Files and embedded images linked from assignment-description containers. They retain the reference role and are never automatically treated as student work. |
 | Rubric | Criterion identity, description, allowed level indexes, descriptions and scores. Current selected levels and DOM control values are excluded from the model payload. |
-| Teacher criteria | Locally saved course, assignment and student/attempt criteria. The student comes from the grade form's `_qf__mod_assign_grade_form_<userid>` marker or the grader URL, because the hidden `userid` input is `0` inside the grader; attempt `-1` resolves to the latest real attempt number. Case overrides assignment, assignment overrides course, and teacher criteria override compatible assessment requirements in the statement. |
+| Teacher criteria | Locally saved course, assignment and student criteria: course for every task and student of the course, assignment for every student of the task, student for that student in every task (until 0.2.12, per assignment and attempt). The student comes from the grade form's `_qf__mod_assign_grade_form_<userid>` marker or the grader URL, because the hidden `userid` input is `0` inside the grader; attempt `-1` resolves to the latest real attempt number. Case overrides assignment, assignment overrides course, and teacher criteria override compatible assessment requirements in the statement. |
 | Additional files | Manually selected files, with the teacher-additional role. Teacher instructions determine their assessment purpose. |
 
 Student name, course name, page URL, navigation identity and the grading-context
@@ -132,7 +132,29 @@ that ends its text (and its "visual content attached" line).
 
 Evidence blocks contain at most 24,000 characters, eight images and 32 MB of
 image data (base64), which keeps each request below the body limits of remote
-APIs. Each block has
+APIs. With Ollama, when the model is already loaded (`/api/ps`) with a larger
+context, for example through `OLLAMA_CONTEXT_LENGTH`, the blocks grow to fill
+it: from that context (less a 10 % margin) the larger of a block-review prompt
+and the final prompt without evidence and 4,096 answer tokens are subtracted;
+the default 24,000 characters of text are kept and the rest goes to page images
+(800 tokens each), then any remainder to more text, up to 20 images and 96,000
+characters. With a typical fixed part of about 8,900 tokens (five rubric
+criteria with four levels, a 3,000-character statement and criteria in the
+three scopes):
+
+| Context loaded | Images per block | Text per block | 40-page PDF |
+| --- | --- | --- | --- |
+| Not loaded, or up to about 28,000 | 8 | 24,000 characters | 5 blocks + final request |
+| 32,768 | 12 | 25,000 characters | 4 blocks + final request |
+| 65,536 or more | 20 | 96,000 characters | 2 blocks + final request |
+
+A context below what a default block needs (about 29,000 tokens with that
+prompt) keeps the default blocks, and the context choice below then asks Ollama
+for a larger one. The
+model's trained maximum (`/api/show`) is not used, because a context that does
+not fit the GPU moves layers to the CPU; a loaded model whose `size_vram` is
+smaller than its `size` keeps the default blocks. The diagnostic
+`directAi.blocks` records the limits chosen. Each block has
 a dedicated review prompt asking for JSON observations and uncertainties, with
 the assignment and rubric as context. It does not also ask for a final grade.
 
@@ -188,9 +210,16 @@ Illustrative body, with shortened messages and schema:
 }
 ```
 
-Each piece of context is sent once. Teacher criteria, the attachment receipt
-and the synthesis instruction are in the system message; the user payload's
-`teacherCriteria` field only points to it. Evidence-block reviews use their
+The attachment receipt and the synthesis instruction are sent once, in the
+system message. Teacher criteria are there too, with the rules for applying
+them and their exact text; the user payload's `teacherCriteria` field only
+points to it. Since 0.2.13 the user message also ends with the nonempty
+criteria in plain text, each headed by its scope (course, assignment, this
+student), after the assignment data and the evidence: small local
+models attend most to the end of the request and missed criteria stated only
+in the long system message. Evidence reviews end with "record the observations
+each criterion needs"; the final request and repair with a check of the grade,
+every rubric level and the feedback against each criterion. Evidence-block reviews use their
 own system phase ("record evidence notes") and never receive the final-grade
 checklist.
 
@@ -377,6 +406,15 @@ Official API references: [Ollama chat](https://docs.ollama.com/api/chat),
 
 
 ## Unreleased latency controls (1–2 December 2026)
+
+**Advanced → AI context** stores `ollamaContext` (16,384, 32,768, 65,536 or
+131,072; absent means Automatic). With a fixed size the loaded context is not
+read: every request of the correction carries `num_ctx` equal to it, and the
+evidence blocks are sized to it with the same estimate, also below the default
+block (at most half of the room is kept for text, at least one image per
+block). If a block with 2,000 characters of text would not fit, or the largest
+planned request exceeds the chosen size, the correction stops before any
+request is sent.
 
 Ollama requests include `think: false` by default. **Advanced → Ollama reasoning → Model default** stores `ollamaThinking: true` and omits the request override. Other providers receive no Ollama-specific thinking parameter. Optional reasoning can substantially delay structured JSON; disabling it can also change the assessment. Models with mandatory reasoning may still reason. See [Ollama's thinking controls](https://github.com/ollama/ollama/blob/main/docs/capabilities/thinking.mdx).
 

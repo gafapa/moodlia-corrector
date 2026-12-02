@@ -1,21 +1,30 @@
 (() => {
   const legacyKey = 'correctorExtraInstructions';
   const scopes = ['course', 'assignment', 'case'];
-  const getDefaultKey = (context, scope) => context?.site && scope !== 'case'
-    ? `mca.teacherCriteria:${encodeURIComponent(context.site)}:default:${scope}` : null;
   const getScopeKeys = (context = {}) => {
     const site = context.site;
     const assignment = context.assignmentId;
     const prefix = site ? `mca.teacherCriteria:${encodeURIComponent(site)}` : '';
+    // Course: every assignment and student of the course. Assignment: every student of
+    // the assignment. Student: that student in every assignment of the Moodle site
+    // (Moodle user ids are site-wide).
     return {
       course: prefix && context.courseId ? `${prefix}:course:${encodeURIComponent(context.courseId)}` : null,
       assignment: prefix && assignment ? `${prefix}:assignment:${encodeURIComponent(assignment)}` : null,
-      case: prefix && assignment && context.userId ? `${prefix}:assignment:${encodeURIComponent(assignment)}:user:${encodeURIComponent(context.userId)}:attempt:${encodeURIComponent(context.attemptId || '0')}` : null,
+      case: prefix && context.userId ? `${prefix}:user:${encodeURIComponent(context.userId)}` : null,
     };
   };
+  // Up to 0.2.12 the student scope was saved per assignment and attempt. When a student has
+  // no criteria of their own yet, the ones written for them in this assignment and attempt
+  // become theirs, so nothing already written is lost.
+  const getLegacyCaseKey = (context = {}) => context.site && context.assignmentId && context.userId
+    ? `mca.teacherCriteria:${encodeURIComponent(context.site)}:assignment:${encodeURIComponent(context.assignmentId)}:user:${encodeURIComponent(context.userId)}:attempt:${encodeURIComponent(context.attemptId || '0')}`
+    : null;
 
   const createController = (fields, onError, legacyButton) => {
-    const states = Object.fromEntries(scopes.map(scope => [scope, { key: null, defaultKey: null, revision: 0, pending: new Map(), queued: null, timer: null }]));
+    // Each scope reads and writes only its own key: a new course, assignment or student
+  // starts empty instead of inheriting criteria written for another one.
+  const states = Object.fromEntries(scopes.map(scope => [scope, { key: null, revision: 0, pending: new Map(), queued: null, timer: null }]));
     let writes = Promise.resolve();
     // Typing is saved once it pauses for SAVE_DELAY_MS rather than on every keystroke:
     // each write wakes the service worker and every extension page listening for
@@ -29,8 +38,7 @@
       const queued = state.queued;
       if (!queued) return writes;
       state.queued = null;
-      const defaults = queued.defaultKey ? { [queued.defaultKey]: queued.value } : {};
-      writes = writes.then(() => chrome.storage.local.set({ [queued.key]: queued.value, ...defaults }))
+      writes = writes.then(() => chrome.storage.local.set({ [queued.key]: queued.value }))
         .catch(() => onError(MoodliaCorrectorI18n.t('No se han podido guardar los criterios docentes.')))
         .finally(() => {
           const remaining = (state.pending.get(queued.key) || 1) - 1;
@@ -52,7 +60,7 @@
         if (state.queued && state.queued.key !== state.key) flush(scope);
         // Counted once per queued write; storage echoes of a pending key are ignored.
         if (!state.queued) state.pending.set(state.key, (state.pending.get(state.key) || 0) + 1);
-        state.queued = { key: state.key, defaultKey: state.defaultKey, value: field.value };
+        state.queued = { key: state.key, value: field.value };
         clearTimeout(state.timer);
         state.timer = setTimeout(() => flush(scope), SAVE_DELAY_MS);
       });
@@ -89,7 +97,6 @@
         const key = keys[scope];
         if (state.key === key) continue;
         state.key = key;
-        state.defaultKey = getDefaultKey(context, scope);
         const revision = ++state.revision;
         fields[scope].value = '';
         // Stay disabled until the saved value loads: typing earlier would be
@@ -97,15 +104,14 @@
         fields[scope].disabled = true;
         fields[scope].title = key ? '' : MoodliaCorrectorI18n.t('Este contexto todavía no se ha detectado en Moodle.');
         if (!key) continue;
-        const defaultKey = state.defaultKey;
-        loads.push(writes.then(() => chrome.storage.local.get(defaultKey ? [key, defaultKey] : key)).then(values => {
+        const legacyKey = scope === 'case' ? getLegacyCaseKey(context) : null;
+        loads.push(writes.then(() => chrome.storage.local.get(legacyKey ? [key, legacyKey] : key)).then(values => {
           if (state.key !== key || state.revision !== revision) return;
           fields[scope].disabled = false;
-          const ownValue = typeof values[key] === 'string';
-          const fallback = defaultKey && typeof values[defaultKey] === 'string' ? values[defaultKey] : '';
-          fields[scope].value = ownValue ? values[key] : fallback;
-          if (defaultKey) {
-            // Persist a copy in the new scope, preserving existing values, including deliberate blanks.
+          if (typeof values[key] === 'string') { fields[scope].value = values[key]; return; }
+          fields[scope].value = '';
+          if (typeof values[legacyKey] === 'string' && values[legacyKey].trim()) {
+            fields[scope].value = values[legacyKey];
             fields[scope].dispatchEvent(new Event('input', { bubbles: true }));
             return flush(scope);
           }

@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-03",
+  "version": "0.2.13",
+  "unit_tests_passed": 124,
+  "browser_checks_passed": 131,
+  "locale_browser_checks_passed": 10,
+  "archive_files": 240,
+  "archive_uncompressed_bytes": 6477658,
+  "archive_matches_source": true,
+  "archive_sha256": "a2d6488e708b6276a03c135525d5958933e6b2e6aed82e95600e7af45fb0b740",
+  "validation_scope": "Release of 0.2.13: teacher criteria by scope (course for the whole course, assignment for all its students, student across assignments; no copying of the last course or assignment criteria; earlier per-attempt student criteria carried over), the criteria repeated by scope at the end of every request, evidence blocks sized to the context Ollama has loaded, and the AI context option (Automatic or a fixed 16k to 128k). Checked with unit tests, synthetic Chromium fixtures, eight-language checks and the 1-2 December review script. Live inference with the teacher's model, the fidelity corpus and the real-Moodle lab were not repeated for this build.",
+  "npm_audit_vulnerabilities": 0,
+  "sizes": {
+    "content_script_bytes": 561494,
+    "previous_content_script_bytes": 555796
+  },
+  "deferred": [
+    "https://*/* remains a required host permission; making it optional changes site activation, Moodle downloads through external storage and AI endpoint access, and needs real-site verification.",
+    "The settings page stays web accessible without use_dynamic_url, so a website can detect that the extension is installed; the dynamic URL broke the authorized settings frame in Chromium checks.",
+    "The popup keeps its fixed 480 px width required by the browser checks; at 200% text zoom it scrolls sideways.",
+    "Criteria that versions 0.1.56 to 0.2.12 copied into a course or assignment as defaults remain saved there; they cannot be told apart from criteria the teacher wrote."
+  ],
+  "store_metadata": {
+    "locales": ["en", "es", "fr", "de", "pt_BR", "it", "gl", "ca"],
+    "screenshots_regenerated": true,
+    "store_dashboard_updated": false,
+    "store_submitted_for_review": null,
+    "store_acceptance_verified": false
+  },
+  "computer_configuration_changed": false,
+  "live_moodle_tab_changed": false
+}

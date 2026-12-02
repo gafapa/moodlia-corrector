@@ -69,6 +69,17 @@
           </select>
           <small id="ollama-thinking-help">Faster response disables optional reasoning. The model default may take longer and can change the assessment.</small>
         </label>
+        <label id="ollama-context-field" hidden>
+          AI context
+          <select id="ollama-context" aria-describedby="ollama-context-help">
+            <option value="">Automatic</option>
+            <option value="16384">16k tokens</option>
+            <option value="32768">32k tokens</option>
+            <option value="65536">64k tokens</option>
+            <option value="131072">128k tokens</option>
+          </select>
+          <small id="ollama-context-help">Automatic uses the context Ollama already has loaded. A fixed size is requested from the first student, and evidence blocks are sized to fit it. A larger context uses more graphics memory.</small>
+        </label>
         <div class="api-key-group">
           <label id="api-key-field">
             API key

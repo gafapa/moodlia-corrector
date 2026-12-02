@@ -87,6 +87,19 @@ try {
   assert.equal(status.status.providers[0].available, true);
   assert.equal((await send({ type: 'mca.testAiConnection' })).ok, true);
   console.log('PASS: real Chromium extension loads, checks a loopback server, and verifies generation.');
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Server connected'));
+  assert.equal(await page.locator('#ollama-context-field').isVisible(), true);
+  assert.equal(await page.locator('#ollama-context').inputValue(), '');
+  await page.locator('#ollama-context').selectOption('32768');
+  await page.getByRole('button', { name: 'Save connection' }).click();
+  await page.waitForFunction(async () => (await chrome.storage.local.get('mca.aiConfig'))['mca.aiConfig']?.ollamaContext === 32768);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#ollama-context').value === '32768');
+  await page.locator('#ollama-context').selectOption('');
+  await page.getByRole('button', { name: 'Save connection' }).click();
+  await page.waitForFunction(async () => !('ollamaContext' in ((await chrome.storage.local.get('mca.aiConfig'))['mca.aiConfig'] || {})));
+  console.log('PASS: the AI context option is shown for Ollama, saved, restored and set back to Automatic.');
   await page.locator('#provider').selectOption('lm-studio');
   assert.equal(await page.locator('#baseUrl').inputValue(), 'http://127.0.0.1:1234/v1');
   assert.equal(await page.locator('#apiKey').evaluate(element => element.required), false);
@@ -1080,11 +1093,21 @@ try {
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-extra-instructions]').value === 'Only student two');
   console.log('PASS: changing students preserves course/task criteria and restores only the matching student case.');
   await fixturePage.evaluate(() => { const url = new URL(location.href); url.searchParams.set('attemptnumber', '1'); history.replaceState({}, '', url); });
-  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-extra-instructions]').value === '');
-  await (await criteriaField('[data-extra-instructions]')).fill('Only the second attempt');
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent === 'Datos detectados listos.');
+  assert.equal(await panelField('[data-extra-instructions]').inputValue(), 'Only student two');
+  // Another task: the same student's criteria apply there too, the task's own do not.
+  await fixturePage.evaluate(() => history.replaceState({}, '', location.href.replace('id=42&', 'id=45&')));
+  await fixturePage.waitForFunction(() => {
+    const root = document.querySelector('#mca-side-panel-host').shadowRoot;
+    return root.querySelector('[data-extra-instructions]').value === 'Only student two' && !root.querySelector('[data-assignment-instructions]').disabled;
+  });
+  assert.equal(await panelField('[data-assignment-instructions]').inputValue(), '');
+  assert.equal(await panelField('[data-course-instructions]').inputValue(), 'Course-wide criterion');
+  await fixturePage.evaluate(() => history.replaceState({}, '', location.href.replace('id=45&', 'id=42&')));
   await fixturePage.evaluate(() => { const url = new URL(location.href); url.searchParams.delete('attemptnumber'); history.replaceState({}, '', url); });
-  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-extra-instructions]').value === 'Only student two');
-  console.log('PASS: case criteria remain separate for different attempts by the same student.');
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Persistent instructions');
+  assert.equal(await panelField('[data-extra-instructions]').inputValue(), 'Only student two');
+  console.log('PASS: the criteria of a student follow them to other attempts and tasks; task criteria stay with their task.');
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-grading-mode]').textContent.includes('sobre 10'));
   assert.match(await panelField('[data-grading-mode]').textContent(), /sobre 10/);
   assert.equal(await panelField('.panel').getAttribute('data-open'), 'true');
@@ -1166,8 +1189,11 @@ try {
   // The result starts with what the correction took.
   assert.match(await panelField('[data-result-run] > summary').textContent(), /^Hecho en \d+:\d\d · 1 llamada · [\d.,\s]+ tokens enviados · [\d.,\s]+ recibidos/);
   const criteriaPayload = JSON.parse(lastChat.messages[1].content.split('Assignment data:\n')[1].split('\n\nAttached evidence JSON:')[0]);
-  // Teacher criteria are sent once, in the system message.
-  assert.doesNotMatch(lastChat.messages[1].content, /Course-wide criterion|Persistent instructions/);
+  // Teacher criteria are in the system message and repeated, by scope, at the end of the request.
+  const criteriaReminder = lastChat.messages[1].content.slice(lastChat.messages[1].content.indexOf('=== TEACHER CRITERIA'));
+  assert.match(criteriaReminder, /\[COURSE[^\]]*\]\nCourse-wide criterion/);
+  assert.match(criteriaReminder, /\[ASSIGNMENT[^\]]*\]\nPersistent instructions/);
+  assert.equal(lastChat.messages[1].content.split('Course-wide criterion').length, 2);
   assert.equal(typeof criteriaPayload.teacherCriteria, 'string');
   assert.ok(lastChat.messages[0].content.includes('Course-wide criterion'));
   assert.ok(lastChat.messages[0].content.includes('Persistent instructions'));
@@ -1245,24 +1271,30 @@ try {
   assert.equal(await fixturePage.locator('input[name="grade"]').inputValue(), '8', 'Reset must not erase Moodle form fields.');
   console.log('PASS: a changed student identity without URL navigation resets the assistant while preserving Moodle form fields.');
   await fixturePage.evaluate(() => history.replaceState({}, '', location.href.replace('id=42&', 'id=43&')));
+  // Another task of the same course: the course criterion applies, the other task's does not.
   await fixturePage.waitForFunction(() => {
     const root = document.querySelector('#mca-side-panel-host').shadowRoot;
-    return root.querySelector('[data-assignment-instructions]').value === 'Persistent instructions' && root.querySelector('[data-course-instructions]').value === 'Course-wide criterion';
+    return root.querySelector('[data-assignment-instructions]').value === '' && !root.querySelector('[data-assignment-instructions]').disabled
+      && root.querySelector('[data-course-instructions]').value === 'Course-wide criterion';
   });
   await (await criteriaField('[data-assignment-instructions]')).fill('Only task forty-three');
   await fixturePage.evaluate(() => {
     history.replaceState({}, '', location.href.replace('id=43&', 'id=44&'));
     document.body.className = 'course-8';
   });
-  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Only task forty-three');
-  assert.equal(await panelField('[data-course-instructions]').inputValue(), 'Course-wide criterion');
+  // Another course: neither the other course's nor the other task's criteria apply.
+  await fixturePage.waitForFunction(() => {
+    const root = document.querySelector('#mca-side-panel-host').shadowRoot;
+    return ['[data-course-instructions]', '[data-assignment-instructions]'].every(selector => !root.querySelector(selector).disabled && root.querySelector(selector).value === '');
+  });
   assert.equal(await panelField('[data-extra-instructions]').inputValue(), '');
   await fixturePage.evaluate(() => {
     document.body.className = 'course-7';
     history.replaceState({}, '', location.href.replace('id=44&', 'id=42&'));
   });
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Persistent instructions');
-  console.log('PASS: new courses and tasks copy defaults without copying case criteria or overwriting saved task criteria.');
+  assert.equal(await panelField('[data-course-instructions]').inputValue(), 'Course-wide criterion');
+  console.log('PASS: course, task and student criteria apply only to their own course, task and student.');
   await openPanelTool('json');
   await panelField('[data-external-correction]').fill('Previous page JSON');
   await fixturePage.reload();
@@ -1283,19 +1315,19 @@ try {
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Only task forty-three');
   await fixturePage.evaluate(() => history.replaceState({}, '', location.href.replace('id=43&', 'id=42&')));
   await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === '');
-  console.log('PASS: a deliberately cleared task criterion stays empty even when a nonempty copying default exists.');
-  await fixturePage.evaluate(() => history.replaceState({}, '', location.href.replace('id=42&', 'id=43&')));
-  await page.waitForFunction(async () => Object.entries(await chrome.storage.local.get(null)).some(([key, value]) => key.endsWith(':default:assignment') && value === 'Only task forty-three'));
+  console.log('PASS: a deliberately cleared task criterion stays empty.');
   await fixturePage.goto(`${fixtureOrigin}${fixturePath.replace('id=42', 'id=46')}&action=grader&userid=3`);
   await fixturePage.locator('#mca-floating-button-host').waitFor({ state: 'attached' });
   await fixturePage.locator('#mca-floating-button-host button').click();
-  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-assignment-instructions]').value === 'Only task forty-three');
-  assert.equal(await panelField('[data-course-instructions]').inputValue(), 'Course-wide criterion');
-  assert.equal(await panelField('[data-extra-instructions]').inputValue(), '');
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-course-instructions]').value === 'Course-wide criterion');
+  assert.equal(await panelField('[data-assignment-instructions]').inputValue(), '');
+  // Student three's criterion, written in task 42, applies in task 46 too.
+  assert.equal(await panelField('[data-extra-instructions]').inputValue(), 'Only student three');
+  assert.equal(await page.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter(key => key.includes(':default:')).length), 0);
   await fixturePage.goto(`${fixtureOrigin}${fixturePath}&action=grader&userid=3`);
   await fixturePage.locator('#mca-floating-button-host').waitFor({ state: 'attached' });
   await fixturePage.locator('#mca-floating-button-host button').click();
-  console.log('PASS: a new document copies saved course/task defaults while leaving the concrete case empty.');
+  console.log('PASS: a new task of the same course starts with the course and student criteria only, and no defaults are stored.');
   const otherOrigin = 'https://other-moodle-corrector.test';
   await context.route(`${otherOrigin}/**`, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="en"><body class="course-7"><div data-region="grade"><input id="id_grade" name="grade" max="10"><textarea name="assignfeedbackcomments_editor[text]"></textarea></div></body></html>' }));
   await fixturePage.goto(`${otherOrigin}${fixturePath}&action=grader&userid=3`);

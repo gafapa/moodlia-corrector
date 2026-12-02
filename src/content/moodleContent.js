@@ -17,7 +17,7 @@ const PAGE_STYLE_ID = 'mca-page-layout-style';
 const APP_INFO = {
   id: 'moodle-correction-assistant',
   name: 'MoodlIA Corrector',
-  version: '0.2.12',
+  version: '0.2.13',
 };
 const ICON_SVG = `
   <svg viewBox="0 0 128 128" aria-hidden="true" focusable="false">
@@ -3182,7 +3182,7 @@ const createSidePanel = () => {
             <div class="scope-tabs" role="tablist" aria-label="Ámbito del criterio">
               <button type="button" role="tab" id="mca-tab-course" data-scope-tab="course" aria-controls="mca-scope-course" aria-selected="false" tabindex="-1" title="Para todas las tareas de este curso."><span>Curso</span><span class="scope-dot" aria-hidden="true"></span></button>
               <button type="button" role="tab" id="mca-tab-assignment" data-scope-tab="assignment" aria-controls="mca-scope-assignment" aria-selected="true" title="Para todos los alumnos de esta tarea."><span>Tarea</span><span class="scope-dot" aria-hidden="true"></span></button>
-              <button type="button" role="tab" id="mca-tab-case" data-scope-tab="case" aria-controls="mca-scope-case" aria-selected="false" tabindex="-1" title="Solo para este alumno e intento de esta tarea."><span>Este alumno</span><span class="scope-dot" aria-hidden="true"></span></button>
+              <button type="button" role="tab" id="mca-tab-case" data-scope-tab="case" aria-controls="mca-scope-case" aria-selected="false" tabindex="-1" title="Para este alumno en todas las tareas."><span>Este alumno</span><span class="scope-dot" aria-hidden="true"></span></button>
             </div>
             <p class="scope-legend" id="mca-scope-legend" data-scope-legend hidden><span class="scope-dot" aria-hidden="true"></span><span>Tiene criterio guardado</span></p>
             <div class="scope-panel" role="tabpanel" id="mca-scope-course" data-scope-panel="course" aria-labelledby="mca-tab-course" hidden>

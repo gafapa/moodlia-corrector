@@ -455,9 +455,9 @@
     "message": "Sol·licitant correcció a la IA...",
     "description": "Requesting AI correction..."
   },
-  "m986a40924d5a": {
-    "message": "Només per a aquest alumne i aquest intent.",
-    "description": "Only for this student and this assignment attempt."
+  "mb9990999968c": {
+    "message": "Per a aquest alumne en totes les tasques.",
+    "description": "For this student in every assignment."
   },
   "mb7ea04ae1f37": {
     "message": "Suggeriment d’IA",
@@ -1919,6 +1919,22 @@
     "message": "La resposta més ràpida desactiva el raonament opcional. El mode predeterminat del model pot trigar més i canviar l’avaluació.",
     "description": "Faster response disables optional reasoning. The model default may take longer and can change the assessment."
   },
+  "md3609ff8c327": {
+    "message": "Context de la IA",
+    "description": "AI context"
+  },
+  "md461a493a375": {
+    "message": "Automàtic",
+    "description": "Automatic"
+  },
+  "m449c50ebf20c": {
+    "message": "Automàtic fa servir el context amb què Ollama ja té carregat el model. Una mida fixa es demana des del primer alumne i els blocs d’evidències s’hi ajusten. Un context més gran fa servir més memòria gràfica.",
+    "description": "Automatic uses the context Ollama already has loaded. A fixed size is requested from the first student, and evidence blocks are sized to fit it. A larger context uses more graphics memory."
+  },
+  "m3105828aef91": {
+    "message": "El context de la IA triat a la configuració és massa petit per a les instruccions, la rúbrica i les evidències d’aquesta tasca. Tria un context més gran o Automàtic. No s’ha retallat cap evidència ni s’ha aplicat cap nota.",
+    "description": "The AI context chosen in AI settings is too small for this assignment's instructions, rubric and evidence. Choose a larger AI context or Automatic. No evidence was truncated and no grades were applied."
+  },
   "m87b3fefd5e61": {
     "message": "Amplada del tauler",
     "description": "Panel width"
@@ -1931,7 +1947,7 @@
     "message": "La correcció automàtica està activada: cada alumne sense corregir s’envia a la IA en obrir-lo.",
     "description": "Automatic correction is on: each student who has not been corrected is sent to the AI when opened."
   },
-  "md461a493a375": {
+  "m629dbf604016": {
     "message": "Automàtica",
     "description": "Automatic"
   },

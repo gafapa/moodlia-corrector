@@ -41,6 +41,7 @@ const ensureServerAccess = async (config) => {
 };
 const model = document.querySelector('#model');
 const ollamaThinking = document.querySelector('#ollama-thinking');
+const ollamaContext = document.querySelector('#ollama-context');
 const apiKey = document.querySelector('#apiKey');
 const apiKeyField = document.querySelector('#api-key-field');
 const removeKeyButton = document.querySelector('#remove-api-key');
@@ -95,11 +96,12 @@ const setStatus = (message) => {
 
 const updateProviderFields = (event) => {
   if (event?.type === 'change') {
-    providerProfiles[displayedProvider] = { baseUrl: baseUrl.value, model: model.value, ollamaThinking: ollamaThinking.value === 'auto' };
+    providerProfiles[displayedProvider] = { baseUrl: baseUrl.value, model: model.value, ollamaThinking: ollamaThinking.value === 'auto', ollamaContext: Number(ollamaContext.value) || 0 };
     const profile = providerProfiles[provider.value];
     baseUrl.value = profile?.baseUrl || defaultEndpoints[provider.value];
     model.value = profile?.model || '';
     ollamaThinking.value = profile?.ollamaThinking === true ? 'auto' : 'off';
+    ollamaContext.value = profile?.ollamaContext ? String(profile.ollamaContext) : '';
     displayedProvider = provider.value;
     apiKey.value = '';
     renderModels();
@@ -108,6 +110,7 @@ const updateProviderFields = (event) => {
   const definition = MoodliaCorrectorAiProviders[provider.value];
   apiKeyField.hidden = provider.value === 'ollama';
   document.querySelector('#ollama-thinking-field').hidden = provider.value !== 'ollama';
+  document.querySelector('#ollama-context-field').hidden = provider.value !== 'ollama';
   removeKeyButton.hidden = !savedConfig.hasApiKey;
   apiKey.required = definition.requiresApiKey && !(savedConfig.hasApiKey && provider.value === savedConfig.provider && normalizeEndpoint(baseUrl.value) === savedConfig.baseUrl);
 
@@ -130,6 +133,7 @@ const loadSettings = async () => {
   syncEndpointFields();
   model.value = config.model || '';
   ollamaThinking.value = config.ollamaThinking === true ? 'auto' : 'off';
+  ollamaContext.value = config.ollamaContext ? String(config.ollamaContext) : '';
   renderModels(response.status.providers?.find((item) => item.provider === config.provider)?.models || []);
   updateProviderFields();
   setStatus(config.reason || (config.reachable ? 'Server connected. Use Test connection to verify generation.' : MoodliaCorrectorI18n.t('Configure the connection.')));
@@ -141,6 +145,7 @@ const saveSettings = async () => {
     baseUrl: baseUrl.value.trim(),
     model: model.value.trim(),
     ollamaThinking: ollamaThinking.value === 'auto',
+    ...(Number(ollamaContext.value) ? { ollamaContext: Number(ollamaContext.value) } : {}),
     ...(apiKey.value.trim() ? { apiKey: apiKey.value.trim() } : {}),
   };
   if (endpointFields.some(field => !field.reportValidity())) throw new Error(MoodliaCorrectorI18n.t('Review the server address and port.'));
