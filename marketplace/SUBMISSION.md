@@ -62,7 +62,9 @@ Checked on 2 December 2026 in the developer dashboard of item
 - Published: 0.2.8. Draft: package 0.2.12 (`moodlia-corrector-0.2.12.zip`).
   It was submitted for review on 2 December 2026 and rejected the same day as
   Yellow Argon (keyword spam) for the plain-word list of file kinds in the
-  Spanish description.
+  Spanish description. Resubmitted the same day with the corrected listing,
+  with "publish automatically when it passes review" left on. Status: pending
+  review.
 - Store listing: the descriptions for English (default), German, Catalan,
   Spanish, French, Italian and Brazilian Portuguese were replaced with the
   corrected text of `marketplace/listings/*.json`, saved as draft and read back
