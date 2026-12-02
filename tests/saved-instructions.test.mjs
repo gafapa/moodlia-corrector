@@ -41,7 +41,7 @@ test('teacher criteria are saved once typing pauses, and at once on a context ch
 
   fields.case.type('Typed just before moving on');
   await controller.setContext({ site: 'https://moodle.example', courseId: '7', assignmentId: '42', userId: '2' });
-  const firstStudentKey = Object.keys(stored).find(key => key.includes(':user:1:'));
+  const firstStudentKey = Object.keys(stored).find(key => key.endsWith(':user:1'));
   assert.equal(stored[firstStudentKey], 'Typed just before moving on');
   assert.equal(fields.case.value, '');
 });
@@ -53,4 +53,18 @@ test('reading the criteria saves pending typing first', async () => {
   fields.assignment.type('Use the rubric strictly');
   assert.equal((await controller.getValues()).assignment, 'Use the rubric strictly');
   assert.equal(writes.length, 1);
+});
+
+test('a student keeps their criteria in another task and inherits what 0.2.12 saved for this task', async () => {
+  const { controller, fields, stored } = await createRuntime();
+  const site = 'https://moodle.example';
+  stored[`mca.teacherCriteria:${encodeURIComponent(site)}:assignment:42:user:5:attempt:0`] = 'Old note for student five';
+  await controller.setContext({ site, courseId: '7', assignmentId: '42', userId: '5', attemptId: '0' });
+  assert.equal(fields.case.value, 'Old note for student five');
+  assert.equal(stored[`mca.teacherCriteria:${encodeURIComponent(site)}:user:5`], 'Old note for student five');
+  fields.case.type('Dyslexia: do not penalise spelling');
+  await controller.setContext({ site, courseId: '8', assignmentId: '77', userId: '5', attemptId: '1' });
+  assert.equal(fields.case.value, 'Dyslexia: do not penalise spelling');
+  await controller.setContext({ site, courseId: '8', assignmentId: '77', userId: '6', attemptId: '0' });
+  assert.equal(fields.case.value, '');
 });

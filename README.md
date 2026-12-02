@@ -6,9 +6,13 @@ MoodlIA Corrector is a Chrome extension that helps teachers review Moodle assign
 
 ## Status
 
-Implemented Chrome extension. Current version: `0.2.12`, published as GitHub release `v0.2.12` (2 December 2026); its privacy policy and download page were republished on moodlia.com the same day (179 public files verified byte for byte). The Chrome Web Store lists 0.2.6; the store dashboard holds a 0.2.8 draft, to be replaced with the 0.2.12 package before it is submitted for review (see [marketplace/SUBMISSION.md](marketplace/SUBMISSION.md#dashboard-status)). Teachers review and save Moodle grades themselves.
+Implemented Chrome extension. Current version: `0.2.13`, published as GitHub release `v0.2.13` (3 December 2026), with its privacy policy and download page on moodlia.com. The Chrome Web Store lists 0.2.8; 0.2.12 was submitted for review on 2 December 2026 and is pending (see [marketplace/SUBMISSION.md](marketplace/SUBMISSION.md#dashboard-status)). Teachers review and save Moodle grades themselves.
 
 The Moodle entry point is now self-contained, including localization. It also works with old automatic-activation registrations that do not list the translation scripts. Assignment overview pages are ignored before initialization. After updating the extension, reload it in `chrome://extensions` and refresh Moodle to replace scripts already running in open tabs.
+
+### 0.2.13: teacher criteria by scope and adaptive evidence blocks
+
+Course criteria apply to every assignment and student of the course, assignment criteria to every student of that assignment, and student criteria to that student in every assignment. A new assignment or course no longer inherits the criteria of the last one used. Every request ends with the nonempty criteria, by scope, after the statement and the evidence, so small local models follow them. With Ollama, evidence blocks grow to fill the context the model is already loaded with (for example `OLLAMA_CONTEXT_LENGTH=32768`), up to 20 page images per block; **Advanced → AI context** sets a fixed 16k, 32k, 64k or 128k instead, used from the first student.
 
 ### 0.2.12: progress card
 

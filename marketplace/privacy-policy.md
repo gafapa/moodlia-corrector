@@ -1,6 +1,6 @@
 # MoodlIA Corrector privacy policy
 
-Effective date: 20 October 2026. Version covered: 0.2.12. Last reviewed: 2 December 2026.
+Effective date: 20 October 2026. Version covered: 0.2.13. Last reviewed: 3 December 2026.
 
 ## Scope and contact
 
@@ -8,7 +8,7 @@ This policy describes the MoodlIA Corrector browser extension, maintained by the
 
 ## What the extension processes
 
-When you activate the extension on a Moodle assignment grading page, it reads the page context needed to assist grading: assignment instructions and references, submission text, supported attachments, rubric or marking-guide criteria, numeric grading controls and feedback fields. Student or course identifiers may be visible in the local panel. Teacher criteria can be saved by course, assignment, student and attempt. Course and assignment criteria are also kept as a default for the same Moodle installation and copied into the next course or assignment opened there until you change them; student and attempt criteria are never copied. Additional files are included when selected by the teacher.
+When you activate the extension on a Moodle assignment grading page, it reads the page context needed to assist grading: assignment instructions and references, submission text, supported attachments, rubric or marking-guide criteria, numeric grading controls and feedback fields. Student or course identifiers may be visible in the local panel. Teacher criteria can be saved by course (applied to every assignment of that course), by assignment (applied to every student of that assignment) and by student (applied to that student in every assignment); they are never copied into another course or assignment. Additional files are included when selected by the teacher.
 
 The extension distinguishes assignment references from student submissions. PDF, DOCX, ODT, XLSX, ODS, PPTX and ODP files are read locally using bundled libraries: their text is extracted and their pages are rendered into images on your computer. PDF pages and, by default, the pages of the other formats that show images, tables, formulas or drawings (every page if you choose so in Options) are sent as images, with the page text, as part of the evidence sent to the AI endpoint when you request a correction. Spreadsheet cell comments (without their authors) and presentation speaker notes are sent as text. Hidden document text, text drawn so that it cannot be seen, and document file-name fields are left out. Rendered pages are kept only in the extension’s memory for up to 30 minutes, so that correcting the same file again does not render it again; they are not written to disk. By default the student’s name, as Moodle shows it, is replaced with [Student] in the text and covered on page images before anything is sent to the AI endpoint; this can be turned off in Options. Names inside photos and scanned images are not detected. Unsupported formats are marked and skipped. This does not mean a student submission has been assessed successfully.
 

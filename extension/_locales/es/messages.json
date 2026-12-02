@@ -455,9 +455,9 @@
     "message": "Solicitando corrección a la IA...",
     "description": "Requesting AI correction..."
   },
-  "m986a40924d5a": {
-    "message": "Solo para este alumno e intento de esta tarea.",
-    "description": "Only for this student and this assignment attempt."
+  "mb9990999968c": {
+    "message": "Para este alumno en todas las tareas.",
+    "description": "For this student in every assignment."
   },
   "mb7ea04ae1f37": {
     "message": "Sugerencia de IA",
@@ -1919,6 +1919,22 @@
     "message": "La respuesta más rápida desactiva el razonamiento opcional. El modo predeterminado del modelo puede tardar más y cambiar la evaluación.",
     "description": "Faster response disables optional reasoning. The model default may take longer and can change the assessment."
   },
+  "md3609ff8c327": {
+    "message": "Contexto de la IA",
+    "description": "AI context"
+  },
+  "md461a493a375": {
+    "message": "Automático",
+    "description": "Automatic"
+  },
+  "m449c50ebf20c": {
+    "message": "Automático usa el contexto con el que Ollama ya tiene cargado el modelo. Un tamaño fijo se pide desde el primer alumno y los bloques de evidencias se ajustan a él. Un contexto mayor usa más memoria gráfica.",
+    "description": "Automatic uses the context Ollama already has loaded. A fixed size is requested from the first student, and evidence blocks are sized to fit it. A larger context uses more graphics memory."
+  },
+  "m3105828aef91": {
+    "message": "El contexto de la IA elegido en la configuración es demasiado pequeño para las instrucciones, la rúbrica y las evidencias de esta tarea. Elige un contexto mayor o Automático. No se ha recortado ninguna evidencia ni se ha aplicado ninguna nota.",
+    "description": "The AI context chosen in AI settings is too small for this assignment's instructions, rubric and evidence. Choose a larger AI context or Automatic. No evidence was truncated and no grades were applied."
+  },
   "m87b3fefd5e61": {
     "message": "Ancho del panel",
     "description": "Panel width"
@@ -1931,7 +1947,7 @@
     "message": "La corrección automática está activada: cada alumno sin corregir se envía a la IA al abrirlo.",
     "description": "Automatic correction is on: each student who has not been corrected is sent to the AI when opened."
   },
-  "md461a493a375": {
+  "m629dbf604016": {
     "message": "Automática",
     "description": "Automatic"
   },

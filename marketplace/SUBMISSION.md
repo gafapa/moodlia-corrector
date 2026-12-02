@@ -1,25 +1,25 @@
-# Chrome Web Store submission kit — MoodlIA Corrector 0.2.12
+# Chrome Web Store submission kit — MoodlIA Corrector 0.2.13
 
-Prepared 2 December 2026. This is a local submission candidate, not a store-approved release. GitHub publication is separate from store submission.
+Prepared 3 December 2026. This is a local submission candidate, not a store-approved release. GitHub publication is separate from store submission.
 
 ## Files to upload and copy
 
 | Dashboard field | File |
 | --- | --- |
-| Extension package | `release/moodlia-corrector-0.2.12.zip` — upload this archive, not the entire submission-kit archive |
+| Extension package | `release/moodlia-corrector-0.2.13.zip` — upload this archive, not the entire submission-kit archive |
 | Default name, summary, description | `marketplace/listings/en.json` |
 | Localized listing text | `marketplace/listings/{es,fr,de,pt_BR,it,gl,ca}.json` |
 | Store icon | `extension/icons/icon-128.png` (128 × 128 PNG) |
-| Required promotional image | `marketplace/assets/promo-small-0.2.12.png` (440 × 280 RGB PNG) |
-| Optional marquee | `marketplace/assets/promo-marquee-0.2.12.png` (1400 × 560 RGB PNG) |
+| Required promotional image | `marketplace/assets/promo-small-0.2.13.png` (440 × 280 RGB PNG) |
+| Optional marquee | `marketplace/assets/promo-marquee-0.2.13.png` (1400 × 560 RGB PNG) |
 | Default screenshots | `marketplace/screenshots/en-01-correction.png` and `en-02-settings.png` (1280 × 800 RGB PNG) |
 | Spanish/German screenshots | Corresponding `es-*.png` / `de-*.png` files; other listing locales may use the English images |
 | Privacy practices and permissions | `marketplace/dashboard-fields.md` |
 | Public privacy-policy content | `marketplace/privacy-policy.md` or `privacy-policy.html` |
 | Private review access and steps | `marketplace/reviewer-instructions.md` |
-| Release notes | `CHANGELOG.md`, entry 0.2.12 |
+| Release notes | `CHANGELOG.md`, entry 0.2.13 |
 
-The `release/moodlia-corrector-publishing-page-0.2.12.zip` archive also includes the English `index.html` copy page: extract it before opening the page. The downloadable submission-kit ZIP groups these files under `upload`, `listings`, `images` and `documents`. Its `SHA256SUMS.txt` records every included file. Do not upload the kit itself as an extension.
+The `release/moodlia-corrector-publishing-page-0.2.13.zip` archive also includes the English `index.html` copy page: extract it before opening the page. The downloadable submission-kit ZIP groups these files under `upload`, `listings`, `images` and `documents`. Its `SHA256SUMS.txt` records every included file. Do not upload the kit itself as an extension.
 
 ## Listing correction after Yellow Argon rejection
 
@@ -59,7 +59,7 @@ The official [violation guide](https://developer.chrome.com/docs/webstore/troubl
 Checked on 2 December 2026 in the developer dashboard of item
 `lppkkhjfjpjkaaacbjhillopodeekekf` (publisher `gallego.top`):
 
-- Published: 0.2.8. Draft: package 0.2.12 (`moodlia-corrector-0.2.12.zip`).
+- Published: 0.2.8. In review: package 0.2.12 (`moodlia-corrector-0.2.12.zip`). Package 0.2.13 is not uploaded yet.
   It was submitted for review on 2 December 2026 and rejected the same day as
   Yellow Argon (keyword spam) for the plain-word list of file kinds in the
   Spanish description. Resubmitted the same day with the corrected listing,

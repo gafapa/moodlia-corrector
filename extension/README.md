@@ -4,7 +4,7 @@ Chrome extension that extracts Moodle grading context, sends it directly to the 
 
 ## Status
 
-Implemented extension source, version `0.2.12`. The build is a prepared candidate; store submission and approval are separate. The extension fills editable Moodle fields and never saves the grading form.
+Implemented extension source, version `0.2.13`. The build is a prepared candidate; store submission and approval are separate. The extension fills editable Moodle fields and never saves the grading form.
 
 ## Getting started
 
@@ -102,21 +102,22 @@ Version 0.1.77 also:
 - lets the Moodle panel switch only between saved AI servers and models, while
   new addresses and keys are entered in Options.
 
-Version 0.1.56 copies the last used course and assignment criteria into a new
-context when that context has no saved value. Copying stays within the Moodle
-installation. Existing criteria, including explicitly cleared text, take
-precedence; concrete-case criteria are never used as defaults. The compact
+Versions 0.1.56 to 0.2.12 copied the last used course and assignment criteria
+into a new context with no saved value. Since 0.2.13 each scope uses only its
+own saved criteria: a new course or assignment starts empty, and the stored
+defaults are removed on update. The student scope is saved per student, not
+per assignment and attempt, and applies in every assignment. The compact
 file preview lists names with one purpose description per group. Grading mode
 and detection status now appear prominently below the tool icons.
 
 Version 0.1.55 replaces the single instruction field with three saved teacher
 criteria: **Course** applies across tasks in that course, **Assignment** applies
-to all students in that task, and **Case** applies only to the detected student
-and attempt. The panel saves and restores each matching scope. Moodle sites
+to all students in that task, and **Case** applied only to the detected student
+and attempt (since 0.2.13: to that student in every task). The panel saves and restores each matching scope. Moodle sites
 and installations remain isolated; missing course/student identities disable
 the affected field instead of applying a broader fallback.
 
-AI requests carry the three criteria separately and repeat their exact text as explicit system guidance, including during schema repair. Teacher language, length, and formatting preferences override generic feedback defaults. Explicit teacher-declared assumptions (for example, treating a missing ZIP as submitted) apply to that requirement without an absence penalty or re-upload request; they do not authorize inventing file contents or assuming other deliverables were submitted. Actual instruction compliance still depends on the selected model and requires teacher review. Task and case refinements
+AI requests carry the three criteria separately and repeat their exact text as explicit system guidance, including during schema repair. Since 0.2.13 every request also ends with the nonempty criteria in plain text, headed by their scope, after the statement and the evidence. Teacher language, length, and formatting preferences override generic feedback defaults. Explicit teacher-declared assumptions (for example, treating a missing ZIP as submitted) apply to that requirement without an absence penalty or re-upload request; they do not authorize inventing file contents or assuming other deliverables were submitted. Actual instruction compliance still depends on the selected model and requires teacher review. Task and case refinements
 take precedence over broader guidance where compatible with the Moodle rubric
 and available evidence. Older global instructions remain stored and can be
 copied to the current assignment with the recovery button; they are not

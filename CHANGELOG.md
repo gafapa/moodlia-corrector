@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.13 - 2026-12-03
+
+Published release.
+
+Teacher criteria:
+
+- Course criteria apply to every assignment and student of the course; assignment criteria to every student of that assignment; student criteria to that student in every assignment of the Moodle site (they were saved per assignment and attempt). Criteria a student already had for the assignment and attempt being graded become their student criteria the first time they are opened. Until 0.2.12 the last course and assignment criteria were kept as a per-site default and copied into the next course or assignment opened, so a new assignment could inherit another assignment's criteria. Each scope now starts empty until you write it; criteria already saved in each scope are kept, including copies made by earlier versions. The stored defaults are removed when the extension updates.
+- Every request (evidence blocks, final correction and repair) now ends with the nonempty criteria in plain text, headed by their scope ("COURSE", "ASSIGNMENT", "THIS STUDENT"), after the assignment statement and the evidence. They were only in the middle of a long system message, where small local models often missed them. The system message keeps the full rules and the exact criteria.
+
+Evidence blocks:
+
+- **Advanced → AI context** (Ollama only): **Automatic** (default) or a fixed 16k, 32k, 64k or 128k tokens. A fixed size is sent as `num_ctx` from the first request, so every student gets the same blocks and the model is loaded once with that size; the blocks are sized to fit it, also below the default (fewer images per block with 16k). When the instructions, rubric and evidence of an assignment do not fit the chosen size, the correction stops before sending anything and asks for a larger context or Automatic.
+- With Ollama, evidence blocks grow to fill the context the model is already loaded with (`/api/ps`), for example when `OLLAMA_CONTEXT_LENGTH` is 32,768: the block keeps 24,000 characters of text and gives the rest to page images, up to 20 images and 96,000 characters, and the loaded context is reused, so the model is not reloaded. With a typical prompt (five rubric criteria, a 3,000-character statement and criteria in the three scopes, about 8,900 tokens):
+
+| Context loaded | Images per block | Text per block | 40-page PDF |
+| --- | --- | --- | --- |
+| Not loaded, or up to about 28,000 | 8 | 24,000 characters | 5 blocks + final request |
+| 32,768 | 12 | 25,000 characters | 4 blocks + final request |
+| 65,536 or more | 20 | 96,000 characters | 2 blocks + final request | The model's trained maximum is not used, and a model already partly on the CPU keeps the default blocks (24,000 characters and eight images). Other providers keep the default blocks.
+
 ## 0.2.12 - 2026-12-02
 
 Published release. It also contains the changes of 0.2.9, 0.2.10 and 0.2.11 below, which were not released separately.

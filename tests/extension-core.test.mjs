@@ -140,7 +140,7 @@ test('automatic activation is opt-in, installation-scoped, persistent and permis
   assert.throws(() => api.getSite('http://moodle.example/mod/assign/view.php?action=grader'), /HTTPS/);
 });
 
-test('teacher criteria isolate sites, Moodle installations, courses, tasks, students, and attempts', async () => {
+test('teacher criteria: course for the whole course, task for all its students, student across tasks', async () => {
   const sandbox = {};
   vm.runInNewContext(await fs.readFile(path.join(root, 'extension/src/savedInstructions.js'), 'utf8'), sandbox);
   const keys = sandbox.MoodliaCorrectorPreferences.getScopeKeys;
@@ -151,7 +151,10 @@ test('teacher criteria isolate sites, Moodle installations, courses, tasks, stud
   assert.notEqual(first.assignment, nextTask.assignment);
   assert.equal(first.assignment, keys({ ...context, userId: '2' }).assignment);
   assert.notEqual(first.case, keys({ ...context, userId: '2' }).case);
-  assert.notEqual(first.case, keys({ ...context, attemptId: '1' }).case);
+  // The student's criteria follow them to every task, course and attempt of the site.
+  assert.equal(first.case, nextTask.case);
+  assert.equal(first.case, keys({ ...context, attemptId: '1' }).case);
+  assert.equal(first.case, keys({ ...context, courseId: '8', assignmentId: '99' }).case);
   assert.notEqual(first.course, keys({ ...context, courseId: '8' }).course);
   for (const site of ['https://other.example/school', 'https://moodle.example/other']) {
     const isolated = keys({ ...context, site });
@@ -575,7 +578,7 @@ test('teacher PDF substitutions preserve file mappings across evidence blocks an
     assert.deepEqual(mapping.teacherFileReferences, [{ teacherMentionedName: 'Alternativo.pdf', attachmentNumber: 1, role: 'teacher-additional' }]);
     assert.doesNotMatch(JSON.stringify(request), /private-unmentioned/);
   }
-  const secondBlock = JSON.parse(requests[1].messages[1].content.split('Attached evidence JSON:\n')[1]);
+  const secondBlock = JSON.parse(requests[1].messages[1].content.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
   assert.equal(secondBlock.attachments[0].attachmentNumber, 1);
 });
 
@@ -656,7 +659,7 @@ test('reference and submission roles remain distinct for text, image-only eviden
   for (const repair of ['', 'Invalid response']) {
     const messages = api.createDirectMessages(sampleAssignment(), files, repair);
     assert.match(messages[0].content, /ASSIGNMENT REFERENCE documents explain the task and are never student work/);
-    const evidence = JSON.parse(messages[1].content.split('Attached evidence JSON:\n')[1]);
+    const evidence = JSON.parse(messages[1].content.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
     assert.deepEqual(evidence.attachments.map((file) => file.role), ['assignment-reference', 'student-submission', 'teacher-additional']);
     assert.deepEqual(evidence.attachments.map((file) => file.imagePositions), [[1], [2], []]);
     assert.equal(evidence.attachments[0].textContent, 'Teacher explanation');
@@ -891,7 +894,7 @@ async function loadBackgroundApi({ fetchImpl = fetch, localData = {}, sessionDat
     'requestDirectChat',
     'sanitizeAiConfig', 'saveAiConfig', 'loadAiConfig', 'loadBoundAiSecret', 'getDirectAiStatus', 'createDirectMessages',
     'splitEvidenceBatches', 'withoutRenderedPageImages', 'buildAttachmentEvidenceManifest', 'reviewEvidenceBatches', 'prepareDirectAttachments', 'waitForAttachmentReader', 'fetchAiResource', 'requestDirectAiCorrection', 'normalizeExtraFileAttachments', 'readLimitedAttachment',
-    'handleRuntimeMessage', 'chooseOllamaContext', 'diagnostics'
+    'handleRuntimeMessage', 'chooseOllamaContext', 'chooseBlockLimits', 'diagnostics'
   ].join(',');
   vm.runInNewContext(`${await fs.readFile(path.join(root, "extension/src/i18nMessages.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/i18n.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/activation.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/modelCatalog.js"), "utf8")}\n${await fs.readFile(path.join(root, "extension/src/aiProviders.js"), "utf8")}\n${supportSource}\n${await fs.readFile(path.join(root, "extension/src/correctionSchema.js"), "utf8")}\n${source}\nglobalThis.__testApi = {${exports}};`, sandbox, { filename: 'background.js' });
   return { ...sandbox.MoodliaCorrectorSchema, ...sandbox.__testApi };
@@ -993,7 +996,7 @@ test('PDF page identities survive image batching for both provider schemas', asy
     for (const batch of batches) {
       const messages = api.createDirectMessages(sampleAssignment(), batch, '', provider);
       const text = provider === 'ollama' ? messages[1].content : messages[1].content[0].text;
-      const evidence = JSON.parse(text.split('Attached evidence JSON:\n')[1]);
+      const evidence = JSON.parse(text.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
       pages.push(...evidence.attachments.flatMap(file => file.imagePages));
       const images = provider === 'ollama' ? messages[1].images : messages[1].content.slice(1);
       assert.equal(images.length, evidence.attachments.reduce((sum, file) => sum + file.imagePages.length, 0));
@@ -1084,7 +1087,7 @@ test('PDF receipt and original authorship survive block notes, synthesis and rep
     }
     for (const request of requests.slice(-2)) {
       const content = request.messages[1].content;
-      const evidence = JSON.parse(content.split('Attached evidence JSON:\n')[1]);
+      const evidence = JSON.parse(content.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
       for (const note of evidence.attachments) {
         assert.equal(note.evidenceType, 'review-notes');
         assert.deepEqual(note.reviewedAttachmentNumbers, [1]);
@@ -1248,7 +1251,7 @@ test('oversized block notes are condensed once without resending the original bl
     assert.equal(request.messages.length, 2);
     assert.doesNotMatch(JSON.stringify(request), /x{100}/);
   }
-  const final = JSON.parse(requests.at(-1).messages[1].content.split('Attached evidence JSON:\n')[1]);
+  const final = JSON.parse(requests.at(-1).messages[1].content.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
   assert.match(final.attachments[0].textContent, /short/);
 });
 
@@ -1263,7 +1266,7 @@ test('review notes use their own numbering and the payload links listed files to
   await api.requestDirectAiCorrection({ ...sampleAssignment(), teacherCriteria: { course: 'UNIQUE_COURSE_CRITERION', assignment: '', case: '' },
     extraFiles: [{ id: 'extra-file-1', name: 'evidence.txt', textContent: 'x'.repeat(30000), sizeBytes: 30000 }] });
   const final = requests.at(-1);
-  const evidence = JSON.parse(final.messages[1].content.split('Attached evidence JSON:\n')[1]);
+  const evidence = JSON.parse(final.messages[1].content.split('Attached evidence JSON:\n')[1].split('\n\n=== TEACHER CRITERIA')[0]);
   for (const [index, note] of evidence.attachments.entries()) {
     assert.equal(note.role, 'ai-review-notes');
     assert.equal(note.notesBlock, index + 1);
@@ -1274,9 +1277,11 @@ test('review notes use their own numbering and the payload links listed files to
   assert.deepEqual(payload.submission.extraFiles.map(file => file.attachmentNumber), [1]);
   assert.equal(payload.attachmentEvidence, undefined);
   for (const request of requests) {
-    // Teacher criteria and the receipt appear once, in the system message.
+    // Teacher criteria are in the system message and repeated once, last, as a reminder;
+    // the receipt appears only in the system message.
     assert.ok(request.messages[0].content.includes('UNIQUE_COURSE_CRITERION'));
-    assert.ok(!request.messages[1].content.includes('UNIQUE_COURSE_CRITERION'));
+    assert.equal(request.messages[1].content.split('UNIQUE_COURSE_CRITERION').length, 2);
+    assert.ok(request.messages[1].content.indexOf('UNIQUE_COURSE_CRITERION') > request.messages[1].content.indexOf('=== TEACHER CRITERIA'));
     assert.ok(!request.messages[1].content.includes('{"attachmentEvidence":'));
   }
   const review = requests[0].messages[0].content;
@@ -1723,6 +1728,61 @@ test('Ollama keeps a sufficient loaded context explicit across successive studen
   assert.equal(lookups, 0, 'A sufficient loaded context needs no additional model lookup.');
 });
 
+test('evidence blocks grow with the context Ollama has loaded, never with the trained maximum', async () => {
+  const api = await loadBackgroundApi();
+  const fixed = 5000;
+  // Not loaded, or a context no larger than today's blocks need: the default blocks.
+  for (const loaded of [null, { context_length: 4096 }, { context_length: 24576 }]) {
+    const limits = api.chooseBlockLimits(loaded, fixed);
+    assert.deepEqual([limits.text, limits.images, limits.adapted], [24000, 8, false]);
+  }
+  // 32k loaded: more images and text per block, and a full block still fits the context.
+  const larger = api.chooseBlockLimits({ context_length: 32768, size: 10, size_vram: 10 }, fixed);
+  assert.equal(larger.adapted, true);
+  assert.ok(larger.images > 8 && larger.images <= 20);
+  assert.ok(Math.ceil((fixed + larger.images * 800 + Math.ceil(larger.text / 3.5) + 4096) * 1.1) <= 32768);
+  // A huge context is capped; a model partly on the CPU keeps the defaults.
+  const huge = api.chooseBlockLimits({ context_length: 131072 }, fixed);
+  assert.deepEqual([huge.text, huge.images], [96000, 20]);
+  const offloaded = api.chooseBlockLimits({ context_length: 131072, size: 10, size_vram: 6 }, fixed);
+  assert.deepEqual([offloaded.text, offloaded.images, offloaded.offloaded], [24000, 8, true]);
+});
+
+test('a 14-page PDF fits one block with a 32k context loaded and two blocks by default', async () => {
+  const api = await loadBackgroundApi();
+  const pages = Array.from({ length: 14 }, (_, index) => index + 1);
+  let offset = 0;
+  const textPages = pages.map(page => { const range = { pageNumber: page, start: offset, end: offset + 1200 }; offset += 1200; return range; });
+  const file = { role: 'student-submission', name: 'work.pdf', mimeType: 'application/pdf', pageCount: 14,
+    textContent: 'x'.repeat(offset), textPages, images: pages.map(page => ({ pageNumber: page, mimeType: 'image/jpeg', base64Data: 'AAAA' })) };
+  assert.equal(api.splitEvidenceBatches([file]).length, 2);
+  const limits = api.chooseBlockLimits({ context_length: 32768 }, 5000);
+  const batches = api.splitEvidenceBatches([file], limits.text, limits.images);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].reduce((sum, part) => sum + part.images.length, 0), 14);
+});
+
+test('the nonempty teacher scopes are repeated last, in plain text, in every request', async () => {
+  const api = await loadBackgroundApi();
+  const teacherCriteria = { course: 'Valora la ortografía.', assignment: '', case: 'Entregó tarde con justificante: no penalices el retraso.' };
+  for (const block of [null, { index: 0, total: 2 }]) {
+    for (const repair of block ? [''] : ['', '{"bad":true}']) {
+      const messages = api.createDirectMessages({ ...sampleAssignment(), teacherCriteria },
+        [{ role: 'student-submission', textContent: 'STUDENT_TEXT' }], repair, 'ollama', block);
+      const user = messages[1].content;
+      const reminder = user.slice(user.indexOf('=== TEACHER CRITERIA'));
+      assert.ok(user.indexOf('=== TEACHER CRITERIA') > user.indexOf('STUDENT_TEXT'), 'The criteria come after the evidence.');
+      assert.ok(reminder.trimEnd().endsWith('=== END OF TEACHER CRITERIA ==='));
+      assert.match(reminder, /\[COURSE[^\]]*\]\nValora la ortografía\./);
+      assert.match(reminder, /\[THIS STUDENT[^\]]*\]\nEntregó tarde con justificante/);
+      assert.doesNotMatch(reminder, /\[ASSIGNMENT/, 'An empty scope adds nothing.');
+      assert.match(reminder, block ? /Do not grade yet/ : /check the grade, every rubric level/);
+    }
+  }
+  const none = api.createDirectMessages({ ...sampleAssignment(), teacherCriteria: { course: '', assignment: ' ', case: '' } }, []);
+  assert.doesNotMatch(none[1].content, /TEACHER CRITERIA/);
+});
+
 test('inline images must match the current submission id before teacher-session download', async () => {
   let downloads = 0;
   const api = await loadBackgroundApi({ fetchImpl: async () => { downloads++; return new Response('foreign'); } });
@@ -1877,4 +1937,46 @@ test('a streamed reply reports tokens sent, tokens received and speed while the 
   assert.equal(done.promptTokens, 900);
   assert.equal(done.outputTokens, parts.length);
   assert.equal(done.tokensPerSecond, Math.round(parts.length * 10 / 2) / 10);
+});
+
+test('AI context: only the offered sizes are saved, and only for Ollama', async () => {
+  const api = await loadBackgroundApi();
+  const base = { provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'fictional' };
+  assert.equal(api.sanitizeAiConfig({ ...base, ollamaContext: 32768 }).ollamaContext, 32768);
+  assert.equal(api.sanitizeAiConfig({ ...base, ollamaContext: '65536' }).ollamaContext, 65536);
+  for (const value of [0, 12345, 1e9, 'big', null]) assert.equal('ollamaContext' in api.sanitizeAiConfig({ ...base, ollamaContext: value }), false);
+  assert.equal('ollamaContext' in api.sanitizeAiConfig({ provider: 'openai-compatible', baseUrl: 'https://api.example', model: 'm', ollamaContext: 32768 }), false);
+});
+
+test('a chosen AI context sizes the blocks to it, also below the default', async () => {
+  const api = await loadBackgroundApi();
+  const fits = (limits, fixed, context) => Math.ceil((fixed + limits.images * 800 + Math.ceil(limits.text / 3.5) + 4096) * 1.1) <= context;
+  for (const [context, fixed] of [[16384, 5000], [32768, 8900], [65536, 8900], [131072, 8900]]) {
+    const limits = api.chooseBlockLimits(null, fixed, { chosen: context });
+    assert.equal(limits.fits, true, `${context}`);
+    assert.ok(fits(limits, fixed, context), `A full block fits ${context}`);
+  }
+  const small = api.chooseBlockLimits(null, 5000, { chosen: 16384 });
+  assert.ok(small.images < 8 && small.images >= 1);
+  // Even a loaded model partly on the CPU follows the chosen size.
+  assert.equal(api.chooseBlockLimits({ context_length: 8192, size: 10, size_vram: 5 }, 8900, { chosen: 32768 }).context, 32768);
+  assert.equal(api.chooseBlockLimits(null, 12000, { chosen: 16384 }).fits, false);
+});
+
+test('a chosen AI context is sent from the first request; a too-small one stops before sending', async () => {
+  const requests = [];
+  const respond = async (_url, init) => {
+    requests.push(JSON.parse(init.body));
+    return Response.json({ message: { content: JSON.stringify({ studentFeedback: 'Fictional review', score: 8, maxScore: 10,
+      rubricSelections: [{ criterionId: 'criterion-1', levelIndex: 1, criterionFeedback: 'Fictional reasoning' }] }) } });
+  };
+  const config = { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'fictional' };
+  const api = await loadBackgroundApi({ localData: { 'mca.aiConfig': { ...config, ollamaContext: 65536 } }, fetchImpl: respond });
+  await api.requestDirectAiCorrection({ ...sampleAssignment(), extraFiles: [{ id: 'extra-file-1', name: 'work.txt', textContent: 'x'.repeat(40000), sizeBytes: 40000 }] });
+  assert.equal(requests.length, 1, '40,000 characters fit one block of a 64k context.');
+  assert.equal(requests[0].options.num_ctx, 65536);
+  requests.length = 0;
+  const tiny = await loadBackgroundApi({ localData: { 'mca.aiConfig': { ...config, ollamaContext: 16384 } }, fetchImpl: respond });
+  await assert.rejects(tiny.requestDirectAiCorrection({ ...sampleAssignment(), assignmentPrompt: 'Long statement. '.repeat(3000) }), /AI context chosen in AI settings is too small/);
+  assert.equal(requests.length, 0);
 });
