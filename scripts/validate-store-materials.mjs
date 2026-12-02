@@ -12,6 +12,9 @@ const locales = ['ca', 'de', 'en', 'es', 'fr', 'gl', 'it', 'pt_BR'];
 const providerBrands = /\b(?:Ollama|LM\s+Studio|llama\.cpp|LocalAI|vLLM|OpenAI)\b/i;
 // Rejected as keyword stuffing ("Yellow Argon"): a list of file-format acronyms in the description.
 const formatAcronyms = /\b(?:PDF|DOCX|ODT|XLSX|ODS|PPTX|ODP)\b/g;
+// Rejected again (third "Yellow Argon", 2 December 2026): the same list in plain words
+// ("documentos, hojas de cálculo, presentaciones, texto, código fuente e imágenes").
+const fileKindList = /spreadsheet|hojas de cálculo|tableurs|Tabellen, Präsentationen|planilhas|fogli di calcolo|follas de cálculo|fulls de càlcul/i;
 const listings = {};
 for (const locale of locales) {
   const bytes = await fs.readFile(`marketplace/listings/${locale}.json`);
@@ -23,6 +26,7 @@ for (const locale of locales) {
   assert.ok(!providerBrands.test(`${listing.name}\n${listing.summary}\n${listing.detailedDescription}`), `Rejected provider-brand enumeration: ${locale}`);
   const formats = new Set(`${listing.summary}\n${listing.detailedDescription}`.match(formatAcronyms) ?? []);
   assert.ok(formats.size < 3, `Rejected file-format enumeration: ${locale}`);
+  assert.ok(!fileKindList.test(listing.detailedDescription), `Rejected file-kind enumeration: ${locale}`);
   assert.equal(listing.homepage, 'https://moodlia.com/apps/corrector/');
   assert.equal(listing.privacyPolicyUrl, 'https://moodlia.com/privacy/corrector.html');
   const catalog = JSON.parse(await fs.readFile(`extension/_locales/${locale}/messages.json`, 'utf8'));

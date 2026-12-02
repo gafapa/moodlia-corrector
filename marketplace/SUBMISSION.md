@@ -25,8 +25,12 @@ The `release/moodlia-corrector-publishing-page-0.2.12.zip` archive also includes
 
 The provider-brand enumeration and, after a second Yellow Argon rejection,
 the file-format acronym list (PDF, DOCX, ODT, XLSX, ODS, PPTX, ODP) have been
-removed from all eight localized listings and their generator; the
-description now names file kinds in plain words. Use the current `marketplace/listings/*.json`
+removed from all eight localized listings and their generator. A third
+Yellow Argon rejection (0.2.12, 2 December 2026) flagged the same list written
+in plain words (Spanish: "documentos, hojas de cálculo, presentaciones, texto,
+código fuente e imágenes"), so the description no longer lists file kinds at
+all: it says the extension reads the submitted files and the assignment's
+reference material. `validate-store-materials.mjs` rejects both lists. Use the current `marketplace/listings/*.json`
 files when updating store metadata. Older submission archives and extracted
 copy pages may retain the rejected text; do not reuse their descriptions.
 
@@ -52,21 +56,26 @@ The official [violation guide](https://developer.chrome.com/docs/webstore/troubl
 
 ## Dashboard status
 
-Checked on 25 November 2026 in the developer dashboard of item
+Checked on 2 December 2026 in the developer dashboard of item
 `lppkkhjfjpjkaaacbjhillopodeekekf` (publisher `gallego.top`):
 
-- Published: 0.2.6. Draft: package 0.2.8, uploaded by the publisher. Replace it with `moodlia-corrector-0.2.12.zip` before submitting. The 0.2.12 screenshots and promotional images in this kit show the new interface.
-- Store listing: the descriptions for English (default), Spanish, German,
-  Catalan, French, Italian and Brazilian Portuguese were replaced with the 0.2.8
-  text of `marketplace/listings/*.json`, saved as draft and read back after a
-  page reload. The store has no Galician listing; `gl.json` is used only by the
-  copy page.
-- Privacy: single purpose, permission justifications and the privacy-policy URL
-  match `dashboard-fields.md`. The data-use section has none of the data types
-  checked, while `dashboard-fields.md` asks to declare website content,
-  personally identifiable information and authentication information. The
-  publisher decides this declaration before submitting.
-- Not submitted for review.
+- Published: 0.2.8. Draft: package 0.2.12 (`moodlia-corrector-0.2.12.zip`).
+  It was submitted for review on 2 December 2026 and rejected the same day as
+  Yellow Argon (keyword spam) for the plain-word list of file kinds in the
+  Spanish description. Resubmitted the same day with the corrected listing,
+  with "publish automatically when it passes review" left on. Status: pending
+  review.
+- Store listing: the descriptions for English (default), German, Catalan,
+  Spanish, French, Italian and Brazilian Portuguese were replaced with the
+  corrected text of `marketplace/listings/*.json`, saved as draft and read back
+  after a page reload. The English localized and global screenshots, the Spanish
+  and German localized screenshots and both promotional images are the 0.2.12
+  files of this kit. Catalan, French, Italian and Brazilian Portuguese use the
+  global screenshots. The store has no Galician listing; `gl.json` is used only
+  by the copy page.
+- Privacy: website content, personally identifiable information and
+  authentication information are declared, with the three certifications, as
+  `dashboard-fields.md` asks.
 
 ### Editing the dashboard from automation
 
