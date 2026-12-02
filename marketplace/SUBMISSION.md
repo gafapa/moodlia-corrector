@@ -52,21 +52,21 @@ The official [violation guide](https://developer.chrome.com/docs/webstore/troubl
 
 ## Dashboard status
 
-Checked on 25 November 2026 in the developer dashboard of item
+Checked on 2 December 2026 in the developer dashboard of item
 `lppkkhjfjpjkaaacbjhillopodeekekf` (publisher `gallego.top`):
 
-- Published: 0.2.6. Draft: package 0.2.8, uploaded by the publisher. Replace it with `moodlia-corrector-0.2.12.zip` before submitting. The 0.2.12 screenshots and promotional images in this kit show the new interface.
-- Store listing: the descriptions for English (default), Spanish, German,
-  Catalan, French, Italian and Brazilian Portuguese were replaced with the 0.2.8
-  text of `marketplace/listings/*.json`, saved as draft and read back after a
-  page reload. The store has no Galician listing; `gl.json` is used only by the
-  copy page.
-- Privacy: single purpose, permission justifications and the privacy-policy URL
-  match `dashboard-fields.md`. The data-use section has none of the data types
-  checked, while `dashboard-fields.md` asks to declare website content,
-  personally identifiable information and authentication information. The
-  publisher decides this declaration before submitting.
-- Not submitted for review.
+- Published: 0.2.8. Submitted for review: package 0.2.12
+  (`moodlia-corrector-0.2.12.zip`), with "publish automatically when it passes
+  review" left on. Status: pending review.
+- Store listing: the descriptions are unchanged since 0.2.8 and still match
+  `marketplace/listings/*.json`. The English localized and global screenshots,
+  the Spanish and German localized screenshots and both promotional images were
+  replaced with the 0.2.12 files of this kit and read back after a page reload.
+  Catalan, French, Italian and Brazilian Portuguese use the global screenshots.
+  The store has no Galician listing; `gl.json` is used only by the copy page.
+- Privacy: website content, personally identifiable information and
+  authentication information are declared, with the three certifications, as
+  `dashboard-fields.md` asks.
 
 ### Editing the dashboard from automation
 
