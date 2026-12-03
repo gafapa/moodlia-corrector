@@ -2,7 +2,9 @@
 
 ## 0.2.14 - 2026-12-03
 
-Published release.
+Published release. Submitted to the Chrome Web Store for review on 3 December 2026, replacing the 0.2.12 review.
+
+The settings screenshots of the 0.2.13 kit and of the first 0.2.14 kit showed "Failed to fetch": the screenshot check asked the Ollama running on the computer that made them, and none was running. The check now answers at the default Ollama address itself when no Ollama runs there, so the images are always the same. The 0.2.14 submission kit and publishing page on the GitHub release were replaced; the extension package did not change.
 
 Correct when moving to the next student:
 

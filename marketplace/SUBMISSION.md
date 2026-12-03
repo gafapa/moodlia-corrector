@@ -56,21 +56,23 @@ The official [violation guide](https://developer.chrome.com/docs/webstore/troubl
 
 ## Dashboard status
 
-Checked on 2 December 2026 in the developer dashboard of item
+Checked on 3 December 2026 in the developer dashboard of item
 `lppkkhjfjpjkaaacbjhillopodeekekf` (publisher `gallego.top`):
 
-- Published: 0.2.8. In review: package 0.2.12 (`moodlia-corrector-0.2.12.zip`). Package 0.2.13 is not uploaded yet.
-  It was submitted for review on 2 December 2026 and rejected the same day as
+- Published: 0.2.8. In review: package 0.2.14 (`moodlia-corrector-0.2.14.zip`),
+  submitted on 3 December 2026 with "publish automatically when it passes
+  review" left on. Status: pending review.
+- Package 0.2.12 was submitted on 2 December 2026 and rejected the same day as
   Yellow Argon (keyword spam) for the plain-word list of file kinds in the
-  Spanish description. Resubmitted the same day with the corrected listing,
-  with "publish automatically when it passes review" left on. Status: pending
-  review.
+  Spanish description, then resubmitted with the corrected listing. That review
+  was cancelled on 3 December 2026 to replace the package with 0.2.14; 0.2.13
+  was never uploaded.
 - Store listing: the descriptions for English (default), German, Catalan,
   Spanish, French, Italian and Brazilian Portuguese were replaced with the
   corrected text of `marketplace/listings/*.json`, saved as draft and read back
   after a page reload. The English localized and global screenshots, the Spanish
-  and German localized screenshots and both promotional images are the 0.2.12
-  files of this kit. Catalan, French, Italian and Brazilian Portuguese use the
+  and German localized screenshots and both promotional images were uploaded from the
+  0.2.12 kit; the 0.2.14 files are byte-identical, so they were kept. Catalan, French, Italian and Brazilian Portuguese use the
   global screenshots. The store has no Galician listing; `gl.json` is used only
   by the copy page.
 - Privacy: website content, personally identifiable information and

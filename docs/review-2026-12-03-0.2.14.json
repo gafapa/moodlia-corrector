@@ -32,10 +32,19 @@
       "ca"
     ],
     "screenshots_regenerated": true,
-    "store_dashboard_updated": false,
-    "store_submitted_for_review": null,
-    "store_acceptance_verified": false
+    "store_dashboard_updated": true,
+    "store_submitted_for_review": "2026-12-03",
+    "store_acceptance_verified": false,
+    "store_replaced_review": "0.2.12 review cancelled on 2026-12-03",
+    "store_images_unchanged": "promotional images and screenshots byte-identical to those uploaded for 0.2.12"
   },
   "computer_configuration_changed": false,
-  "live_moodle_tab_changed": false
+  "live_moodle_tab_changed": false,
+  "publication": {
+    "github_release": "https://github.com/gafapa/moodlia-corrector/releases/tag/v0.2.14",
+    "github_release_zip_sha256_verified": true,
+    "website": "https://moodlia.com/apps/corrector/",
+    "website_files_verified": 179,
+    "privacy_policy_version_covered": "0.2.14"
+  }
 }
