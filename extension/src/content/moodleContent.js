@@ -1205,7 +1205,7 @@ const PAGE_STYLE_ID = 'mca-page-layout-style';
 const APP_INFO = {
   id: 'moodle-correction-assistant',
   name: 'MoodlIA Corrector',
-  version: '0.2.13',
+  version: '0.2.14',
 };
 const ICON_SVG = `
   <svg viewBox="0 0 128 128" aria-hidden="true" focusable="false">
@@ -4584,7 +4584,7 @@ const createSidePanel = () => {
     if (!event.isTrusted) { autoCorrect.checked = autoCorrectEnabled; return; }
     autoCorrectEnabled = autoCorrect.checked;
     updateAutoBadge();
-    if (!autoCorrectEnabled) pendingAutoCorrectKey = null;
+    if (!autoCorrectEnabled) { pendingAutoCorrectKey = null; runningAutoCorrectKey = null; }
     void chrome.storage.local.set({ [AUTO_CORRECT_STORAGE_KEY]: autoCorrectEnabled }).catch(() => {});
   });
   panel.querySelector('[data-apply-correction]').addEventListener('click', (event) => {
@@ -4950,6 +4950,7 @@ const openPanel = () => {
 
 const closePanel = () => {
   pendingAutoCorrectKey = null;
+  runningAutoCorrectKey = null;
   clearTimeout(panelRefreshTimer);
   const { panel } = getPanelElements();
   const focusWasInPanel = panel.contains(panel.getRootNode().activeElement);
@@ -5371,6 +5372,8 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 
 const requestCorrectionFromPanel = async () => {
   const revision = gradingPageRevision;
+  // The student this correction is for, also when the page has moved on by the time it ends.
+  const studentKey = currentStudentKey();
   const { correction, correctButton, cancelButton } = getPanelElements();
   // The button stays disabled from the click until the correction ends, including while a ZIP is
   // still being opened, so repeated clicks never send more than one request.
@@ -5422,7 +5425,7 @@ const requestCorrectionFromPanel = async () => {
         refreshProgressStatus();
       },
     });
-    correctedStudents.add(currentStudentKey());
+    correctedStudents.add(studentKey);
     if (revision !== gradingPageRevision) return;
     currentCorrection = { ...result, runSummary: summarizeProgressRun() };
     updateExtraFilesSummary();
@@ -5526,6 +5529,11 @@ const correctedStudents = new Set();
 // Moodle's grader loads the next student in steps (user, then submission and files), and
 // each step resets the panel. The pending start survives those resets for the same student.
 let pendingAutoCorrectKey = null;
+// The student whose automatic correction is running. Moodle can still update that student's
+// page after it starts; the reset cancels the request, so it is started again, at most twice.
+let runningAutoCorrectKey = null;
+const autoCorrectRestarts = new Map();
+const MAX_AUTO_CORRECT_RESTARTS = 2;
 
 // A grade already in Moodle's form: a direct grade, a scale value, a rubric level or a guide score.
 const hasExistingGrade = () => {
@@ -5543,6 +5551,8 @@ const resetAssistantForNavigation = (refresh = true) => {
   gradingPageRevision++;
   const previousStudentKey = lastStudentKey;
   lastStudentKey = currentStudentKey();
+  const interruptedAutoKey = runningAutoCorrectKey;
+  runningAutoCorrectKey = null;
   if (panelConnectionTestId) { void sendBackgroundMessage({ type: 'mca.cancelCorrection', requestId: panelConnectionTestId }).catch(() => {}); panelConnectionTestId = null; getPanelElements().panel.querySelector('[data-runtime-options]').textContent = MoodliaCorrectorI18n.t('Probar conexión'); }
   if (settingsFrame) { settingsFrame.contentWindow.postMessage({ type: 'mca.cancelSettingsTest', token: new URL(settingsFrame.src).searchParams.get('token') }, new URL(settingsFrame.src).origin); settingsFrame.remove(); settingsFrame = null; }
   void setAiSettingsMode('simple');
@@ -5581,6 +5591,7 @@ const resetAssistantForNavigation = (refresh = true) => {
   setPanelStatus(MoodliaCorrectorI18n.t('Página cambiada. Corrector reiniciado.'));
   if (!isSupportedGraderUrl()) {
     pendingAutoCorrectKey = null;
+    runningAutoCorrectKey = null;
     closePanel();
     document.getElementById(FLOATING_BUTTON_ID).hidden = true;
     return;
@@ -5591,6 +5602,12 @@ const resetAssistantForNavigation = (refresh = true) => {
     const studentKey = lastStudentKey;
     if (previousStudentKey !== null && studentKey !== previousStudentKey) {
       pendingAutoCorrectKey = autoCorrectEnabled && !correctedStudents.has(studentKey) ? studentKey : null;
+    } else if (autoCorrectEnabled && interruptedAutoKey === studentKey && !correctedStudents.has(studentKey)) {
+      const restarts = autoCorrectRestarts.get(studentKey) || 0;
+      if (restarts < MAX_AUTO_CORRECT_RESTARTS) {
+        autoCorrectRestarts.set(studentKey, restarts + 1);
+        pendingAutoCorrectKey = studentKey;
+      }
     }
     panelRefreshTimer = setTimeout(() => {
       void refreshPanelData().then(() => {
@@ -5600,7 +5617,10 @@ const resetAssistantForNavigation = (refresh = true) => {
           setPanelStatus(MoodliaCorrectorI18n.t('Este alumno ya tiene nota: no se corrige automáticamente.'));
           return undefined;
         }
-        return requestCorrectionFromPanel();
+        runningAutoCorrectKey = studentKey;
+        return requestCorrectionFromPanel().finally(() => {
+          if (revision === gradingPageRevision && runningAutoCorrectKey === studentKey) runningAutoCorrectKey = null;
+        });
       }).catch((error) => {
         if (revision === gradingPageRevision) setPanelStatus(error.message);
       });

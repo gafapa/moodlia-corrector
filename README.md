@@ -6,9 +6,13 @@ MoodlIA Corrector is a Chrome extension that helps teachers review Moodle assign
 
 ## Status
 
-Implemented Chrome extension. Current version: `0.2.13`, published as GitHub release `v0.2.13` (3 December 2026); its privacy policy and download page were republished on moodlia.com the same day (179 public files verified byte for byte). The Chrome Web Store lists 0.2.8; 0.2.12 was submitted for review on 2 December 2026 and is pending (see [marketplace/SUBMISSION.md](marketplace/SUBMISSION.md#dashboard-status)). Teachers review and save Moodle grades themselves.
+Implemented Chrome extension. Current version: `0.2.14`, published as GitHub release `v0.2.14` (3 December 2026), with its privacy policy and download page on moodlia.com. The Chrome Web Store lists 0.2.8; 0.2.12 was submitted for review on 2 December 2026 and is pending (see [marketplace/SUBMISSION.md](marketplace/SUBMISSION.md#dashboard-status)). Teachers review and save Moodle grades themselves.
 
 The Moodle entry point is now self-contained, including localization. It also works with old automatic-activation registrations that do not list the translation scripts. Assignment overview pages are ignored before initialization. After updating the extension, reload it in `chrome://extensions` and refresh Moodle to replace scripts already running in open tabs.
+
+### 0.2.14: automatic correction after Save and show next
+
+With **Correct when moving to the next student** on, an automatic correction that a late Moodle update of the next student's page cancelled now starts again (at most twice), and a correction is recorded for the student it was requested for.
 
 ### 0.2.13: teacher criteria by scope and adaptive evidence blocks
 

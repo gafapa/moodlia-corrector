@@ -1253,6 +1253,34 @@ try {
   await fixturePage.waitForTimeout(1000);
   onChat = null;
   assert.equal(repeatedChats, 0);
+  // After "Save and show next", Moodle can still change the next student's page once the
+  // automatic correction has started. The reset cancels that request, so it starts again.
+  await fixturePage.locator('input[name="grade"]').fill('');
+  chatDelayMs = 1500;
+  let lateChats = 0;
+  const firstLateChat = new Promise(resolve => { onChat = () => { lateChats++; resolve(); }; });
+  await fixturePage.evaluate(() => history.pushState({}, '', location.href.replace('userid=3', 'userid=6')));
+  await firstLateChat;
+  const secondLateChat = new Promise(resolve => { onChat = () => { lateChats++; resolve(); }; });
+  await fixturePage.evaluate(() => {
+    const marker = document.createElement('span');
+    marker.id = 'mca-late-marker';
+    marker.textContent = ' (late Moodle update)';
+    document.querySelector('.assignsubmission_onlinetext').appendChild(marker);
+  });
+  await Promise.race([secondLateChat, new Promise((_, reject) => setTimeout(() => reject(new Error("The interrupted automatic correction did not start again.")), 15000))]);
+  onChat = () => { lateChats++; };
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent.includes('Corrección aplicada'));
+  chatDelayMs = 0;
+  assert.notEqual(await fixturePage.locator('input[name="grade"]').inputValue(), '');
+  assert.equal(lateChats, 2);
+  await fixturePage.evaluate(() => document.getElementById('mca-late-marker').remove());
+  await fixturePage.evaluate(() => history.pushState({}, '', location.href.replace('userid=6', 'userid=3')));
+  await fixturePage.waitForFunction(() => document.querySelector('#mca-side-panel-host').shadowRoot.querySelector('[data-status]').textContent === 'Datos detectados listos.');
+  await fixturePage.waitForTimeout(500);
+  onChat = null;
+  assert.equal(lateChats, 2);
+  console.log('PASS: an automatic correction interrupted by a late Moodle update of the same student starts again.');
   await panelField('[data-tool="settings"].ai-chip').click();
   await panelField('[data-auto-correct]').uncheck();
   await panelField('[data-auto-badge]').waitFor({ state: 'hidden' });

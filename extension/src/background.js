@@ -4,7 +4,7 @@ const { getLanguageInstruction, getExpectedMaxScore, hasNumericGradeControl, get
 const APP_INFO = {
   id: 'moodle-correction-assistant',
   name: 'MoodlIA Corrector',
-  version: '0.2.13',
+  version: '0.2.14',
 };
 
 const MOODLE_GRADER_PATH = '/mod/assign/view.php';
