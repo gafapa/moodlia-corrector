@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.14 - 2026-12-03
+
+Published release.
+
+Correct when moving to the next student:
+
+- After **Save and show next**, Moodle keeps updating the next student's page for a moment. When one of those updates arrived after the automatic correction had started, the panel reset cancelled the request and the student was left without a correction. The correction now starts again for the same student, at most twice.
+- A correction is recorded as done for the student it was requested for. If the page had already moved to another student when the answer arrived, that other student was marked as corrected and skipped.
+
 ## 0.2.13 - 2026-12-03
 
 Published release.
