@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
+import http from 'node:http';
 import { chromium } from 'playwright';
+// The settings screenshots show the default Ollama address answering. When no Ollama runs on
+// this computer, a stand-in answers there with no models, so the images do not depend on it.
+const standIn = http.createServer((request, response) => {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.setHeader('Content-Type', 'application/json');
+  response.end(JSON.stringify(request.url.startsWith('/api/tags') ? { models: [] } : request.url.startsWith('/api/version') ? { version: '0.0.0' } : {}));
+});
+const standInListening = await new Promise(resolve => {
+  standIn.once('error', () => resolve(false));
+  standIn.listen(11434, '127.0.0.1', () => resolve(true));
+});
 const source = {};
 vm.runInNewContext(await fs.readFile('extension/src/i18nMessages.js', 'utf8'), source);
 const data = source.MoodliaCorrectorMessages;
@@ -93,4 +105,4 @@ try {
   await options.reload();
   await options.waitForFunction(() => document.documentElement.lang === 'de');
   console.log('PASS: language selection persists after changing and reloading settings.');
-} finally { await context.close(); }
+} finally { await context.close(); if (standInListening) standIn.close(); }
